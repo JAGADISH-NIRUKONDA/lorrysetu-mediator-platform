@@ -4,7 +4,13 @@ import { BRANDS, WHEEL_TYPES, LOCATIONS } from '../data/mockData';
 import { t } from '../i18n/translations';
 import LorryCard from './LorryCard';
 
-export default function Marketplace({ trucks, lang, onViewReport, onMakeOffer }) {
+export default function Marketplace({
+  trucks,
+  lang,
+  onViewReport,
+  onMakeOffer,
+  readOnly = false,
+}) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBrand, setSelectedBrand] = useState('ALL');
   const [selectedWheel, setSelectedWheel] = useState('ALL');
@@ -59,6 +65,12 @@ export default function Marketplace({ trucks, lang, onViewReport, onMakeOffer })
 
   return (
     <div className="space-y-6">
+      {readOnly && (
+        <div className="bg-amber-50 border-2 border-amber-300 text-amber-950 rounded-xl px-4 py-3 text-xs sm:text-sm font-extrabold">
+          {t(lang, 'readOnlyBanner')}
+        </div>
+      )}
+
       {/* High-Contrast Trust Banner */}
       <section className="bg-[#1E293B] text-white rounded-2xl p-5 sm:p-7 shadow-sm border border-slate-700">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
@@ -213,6 +225,7 @@ export default function Marketplace({ trucks, lang, onViewReport, onMakeOffer })
               lang={lang}
               onViewReport={onViewReport}
               onMakeOffer={onMakeOffer}
+              readOnly={readOnly}
             />
           ))}
         </section>

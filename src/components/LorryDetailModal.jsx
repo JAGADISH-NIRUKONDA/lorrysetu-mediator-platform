@@ -25,6 +25,7 @@ export default function LorryDetailModal({
   onClose,
   onMakeOffer,
   onBookYardVisit,
+  readOnly = false,
 }) {
   const [downPaymentPercent, setDownPaymentPercent] = useState(20);
   const [tenureMonths, setTenureMonths] = useState(48);
@@ -433,24 +434,30 @@ export default function LorryDetailModal({
 
         {/* Sticky Bottom Action Bar */}
         <div className="bg-white border-t-2 border-slate-200 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-          <div className="flex items-center gap-2 flex-1 min-w-[220px]">
-            <button
-              type="button"
-              onClick={() => onBookYardVisit(truck)}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-[#1E293B] text-[#1E293B] hover:bg-slate-100 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
-            >
-              <CalendarCheck className="w-4 h-4 shrink-0" />
-              <span>{t(lang, 'btnBookYard')}</span>
-            </button>
+          {!readOnly ? (
+            <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+              <button
+                type="button"
+                onClick={() => onBookYardVisit(truck)}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-[#1E293B] text-[#1E293B] hover:bg-slate-100 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
+              >
+                <CalendarCheck className="w-4 h-4 shrink-0" />
+                <span>{t(lang, 'btnBookYard')}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => onMakeOffer(truck)}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-extrabold text-xs sm:text-sm shadow-sm transition-colors cursor-pointer"
-            >
-              <span>{t(lang, 'btnMakeOffer')}</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => onMakeOffer(truck)}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-extrabold text-xs sm:text-sm shadow-sm transition-colors cursor-pointer"
+              >
+                <span>{t(lang, 'btnMakeOffer')}</span>
+              </button>
+            </div>
+          ) : (
+            <span className="text-xs font-extrabold text-slate-600">
+              {t(lang, 'readOnlyBanner')}
+            </span>
+          )}
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button

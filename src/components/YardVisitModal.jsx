@@ -2,15 +2,29 @@ import React, { useState } from 'react';
 import { X, CalendarCheck, MapPin } from 'lucide-react';
 import { t } from '../i18n/translations';
 
-export default function YardVisitModal({ truck, lang, onClose }) {
+export default function YardVisitModal({
+  truck,
+  lang,
+  currentUser,
+  onClose,
+  onConfirmYardVisit,
+}) {
   const [date, setDate] = useState('2026-12-09');
   const [slot, setSlot] = useState('10:00 AM - 12:00 PM');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(currentUser?.phone || '');
   const [confirmed, setConfirmed] = useState(false);
 
   const handleConfirm = (e) => {
     e.preventDefault();
     if (!phone.trim()) return;
+    if (onConfirmYardVisit) {
+      onConfirmYardVisit({
+        truck,
+        date,
+        slot,
+        phone: phone.trim(),
+      });
+    }
     setConfirmed(true);
   };
 

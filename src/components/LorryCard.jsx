@@ -11,7 +11,13 @@ import {
 import { calculateEMI, formatINR, formatIndianNumber } from '../utils/finance';
 import { t } from '../i18n/translations';
 
-export default function LorryCard({ truck, lang, onViewReport, onMakeOffer }) {
+export default function LorryCard({
+  truck,
+  lang,
+  onViewReport,
+  onMakeOffer,
+  readOnly = false,
+}) {
   // Default quick EMI preview: 20% down payment, 48 months, 11.5% p.a.
   const defaultDownPayment = truck.askingPriceLakhs * 0.2;
   const emiPreview = calculateEMI(truck.askingPriceLakhs, defaultDownPayment, 48, 11.5);
@@ -102,7 +108,11 @@ export default function LorryCard({ truck, lang, onViewReport, onMakeOffer }) {
         </div>
 
         {/* Action Buttons */}
-        <div className="mt-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div
+          className={`mt-auto grid gap-2.5 ${
+            readOnly ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+          }`}
+        >
           <button
             type="button"
             onClick={() => onViewReport(truck)}
@@ -112,13 +122,15 @@ export default function LorryCard({ truck, lang, onViewReport, onMakeOffer }) {
             <span>{t(lang, 'btnViewReport')}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onMakeOffer(truck)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
-          >
-            <span>{t(lang, 'btnMakeOffer')}</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => onMakeOffer(truck)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
+            >
+              <span>{t(lang, 'btnMakeOffer')}</span>
+            </button>
+          )}
         </div>
       </div>
     </article>
