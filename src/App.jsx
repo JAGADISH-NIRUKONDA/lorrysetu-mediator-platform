@@ -1,15 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Header from './components/Header';
+import AuthPage from './components/AuthPage';
 import Marketplace from './components/Marketplace';
+import BuyerActivity from './components/BuyerActivity';
+import SellerListings from './components/SellerListings';
 import LorryDetailModal from './components/LorryDetailModal';
 import OfferModal from './components/OfferModal';
 import YardVisitModal from './components/YardVisitModal';
 import SellerListingForm from './components/SellerListingForm';
 import MediatorAdmin from './components/MediatorAdmin';
+import { useAuth } from './context/AuthContext';
 import {
   INITIAL_TRUCKS,
   INITIAL_PENDING_INSPECTIONS,
   INITIAL_NEGOTIATIONS,
+  INITIAL_YARD_VISITS,
   INITIAL_CLOSED_DEALS,
 } from './data/mockData';
 import { calculateMediatorCommission, formatINR } from './utils/finance';
@@ -25,21 +30,39 @@ function pickTruckImage(brand, bodyType) {
   return '/trucks/ashok-leyland-4825.jpg';
 }
 
+function defaultTabForRole(role) {
+  if (role === 'seller') return 'seller_listings';
+  if (role === 'mediator') return 'admin';
+  return 'marketplace';
+}
+
 export default function App() {
+  const { currentUser, logout } = useAuth();
   const [lang, setLang] = useState('en');
-  const [activeTab, setActiveTab] = useState('marketplace');
+  const [activeTab, setActiveTab] = useState(() =>
+    defaultTabForRole(currentUser?.role)
+  );
 
   const [trucks, setTrucks] = useState(INITIAL_TRUCKS);
   const [pendingInspections, setPendingInspections] = useState(
     INITIAL_PENDING_INSPECTIONS
   );
   const [negotiations, setNegotiations] = useState(INITIAL_NEGOTIATIONS);
+  const [yardVisits, setYardVisits] = useState(INITIAL_YARD_VISITS);
   const [closedDeals, setClosedDeals] = useState(INITIAL_CLOSED_DEALS);
 
   const [detailTruck, setDetailTruck] = useState(null);
   const [offerTruck, setOfferTruck] = useState(null);
   const [yardTruck, setYardTruck] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
+
+  // Reset active tab and close modals whenever logged-in user changes
+  useEffect(() => {
+    setActiveTab(defaultTabForRole(currentUser?.role));
+    setDetailTruck(null);
+    setOfferTruck(null);
+    setYardTruck(null);
+  }, [currentUser?.id, currentUser?.role]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -50,6 +73,8 @@ export default function App() {
     const newNeg = {
       id: `NEG-${Date.now().toString().slice(-4)}`,
       truckId: truck.id,
+      sellerId: truck.sellerId,
+      buyerId: currentUser?.id,
       lorryTitle: truck.title,
       location: truck.location,
       sellerName: truck.ownerName,
@@ -64,10 +89,28 @@ export default function App() {
     showToast(`Offer of ₹${offerPriceLakhs} L sent to Mediator Desk!`);
   };
 
+  const handleConfirmYardVisit = ({ truck, date, slot, phone }) => {
+    const newVisit = {
+      id: `VISIT-${Date.now().toString().slice(-4)}`,
+      truckId: truck.id,
+      buyerId: currentUser?.id,
+      buyerName: currentUser?.fullName || 'Verified Buyer',
+      lorryTitle: truck.title,
+      yardName: truck.yardName,
+      date,
+      slot,
+      phone,
+      status: 'Scheduled',
+    };
+    setYardVisits((prev) => [newVisit, ...prev]);
+    showToast(`Yard visit scheduled for ${date} (${slot})!`);
+  };
+
   const handleSubmitPendingLorry = (submission) => {
     const newPending = {
       id: `PEND-${Date.now().toString().slice(-4)}`,
       ...submission,
+      sellerId: submission.sellerId || currentUser?.id,
       image: pickTruckImage(submission.brand, submission.bodyType),
       submittedAt: 'Just now',
     };
@@ -81,6 +124,7 @@ export default function App() {
     const tyreBase = item.tyreLife || 80;
     const newLiveTruck = {
       id: `TRK-${Date.now().toString().slice(-4)}`,
+      sellerId: item.sellerId,
       title: `${item.brand} ${item.model} ${item.wheelType}`,
       brand: item.brand,
       model: item.model,
@@ -160,17 +204,74 @@ export default function App() {
     );
   };
 
+  // Role-scoped derived slices
+  const buyerOffers = useMemo(
+    () =>
+      negotiations.filter(
+        (n) =>
+          n.buyerId === currentUser?.id ||
+          n.buyerName?.toLowerCase() === currentUser?.fullName?.toLowerCase()
+      ),
+    [negotiations, currentUser]
+  );
+
+  const buyerVisits = useMemo(
+    () => yardVisits.filter((v) => v.buyerId === currentUser?.id),
+    [yardVisits, currentUser]
+  );
+
+  const sellerPublishedTrucks = useMemo(
+    () =>
+      trucks.filter(
+        (t) =>
+          t.sellerId === currentUser?.id ||
+          t.ownerName?.toLowerCase() === currentUser?.fullName?.toLowerCase()
+      ),
+    [trucks, currentUser]
+  );
+
+  const sellerPendingTrucks = useMemo(
+    () =>
+      pendingInspections.filter(
+        (p) =>
+          p.sellerId === currentUser?.id ||
+          p.ownerName?.toLowerCase() === currentUser?.fullName?.toLowerCase()
+      ),
+    [pendingInspections, currentUser]
+  );
+
+  const sellerReceivedOffers = useMemo(() => {
+    const sellerTruckIds = new Set(sellerPublishedTrucks.map((t) => t.id));
+    return negotiations.filter(
+      (n) =>
+        n.sellerId === currentUser?.id ||
+        sellerTruckIds.has(n.truckId) ||
+        n.sellerName?.toLowerCase() === currentUser?.fullName?.toLowerCase()
+    );
+  }, [negotiations, sellerPublishedTrucks, currentUser]);
+
+  if (!currentUser) {
+    return <AuthPage lang={lang} onLangChange={setLang} />;
+  }
+
   const activeNegCount = negotiations.filter((n) => n.status !== 'Deal Locked').length;
+  const isMediatorReadOnly = currentUser.role === 'mediator';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#1E293B]">
       <Header
+        currentUser={currentUser}
+        onLogout={logout}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         lang={lang}
         onLangChange={setLang}
         pendingCount={pendingInspections.length}
         negotiationCount={activeNegCount}
+        buyerActivityCount={buyerOffers.length + buyerVisits.length}
+        sellerListingsCount={
+          sellerPublishedTrucks.length + sellerPendingTrucks.length
+        }
       />
 
       {/* Global Toast */}
@@ -182,7 +283,8 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {activeTab === 'marketplace' && (
+        {/* Buyer Tabs */}
+        {currentUser.role === 'buyer' && activeTab === 'marketplace' && (
           <Marketplace
             trucks={trucks}
             lang={lang}
@@ -191,15 +293,37 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'sell' && (
-          <SellerListingForm
+        {currentUser.role === 'buyer' && activeTab === 'buyer_activity' && (
+          <BuyerActivity
             lang={lang}
-            onSubmitPendingLorry={handleSubmitPendingLorry}
-            onGoToAdmin={() => setActiveTab('admin')}
+            offers={buyerOffers}
+            yardVisits={buyerVisits}
+            onBrowseMarketplace={() => setActiveTab('marketplace')}
           />
         )}
 
-        {activeTab === 'admin' && (
+        {/* Seller Tabs */}
+        {currentUser.role === 'seller' && activeTab === 'seller_listings' && (
+          <SellerListings
+            lang={lang}
+            publishedTrucks={sellerPublishedTrucks}
+            pendingTrucks={sellerPendingTrucks}
+            receivedOffers={sellerReceivedOffers}
+            onAddNewLorry={() => setActiveTab('sell')}
+          />
+        )}
+
+        {currentUser.role === 'seller' && activeTab === 'sell' && (
+          <SellerListingForm
+            lang={lang}
+            currentUser={currentUser}
+            onSubmitPendingLorry={handleSubmitPendingLorry}
+            onViewMyListings={() => setActiveTab('seller_listings')}
+          />
+        )}
+
+        {/* Mediator Admin Tabs */}
+        {currentUser.role === 'mediator' && activeTab === 'admin' && (
           <MediatorAdmin
             lang={lang}
             activeTrucksCount={trucks.length}
@@ -208,6 +332,16 @@ export default function App() {
             closedDeals={closedDeals}
             onApprovePending={handleApprovePending}
             onLockDeal={handleLockDeal}
+          />
+        )}
+
+        {currentUser.role === 'mediator' && activeTab === 'marketplace' && (
+          <Marketplace
+            trucks={trucks}
+            lang={lang}
+            readOnly
+            onViewReport={(truck) => setDetailTruck(truck)}
+            onMakeOffer={() => {}}
           />
         )}
       </main>
@@ -222,6 +356,7 @@ export default function App() {
         <LorryDetailModal
           truck={detailTruck}
           lang={lang}
+          readOnly={isMediatorReadOnly}
           onClose={() => setDetailTruck(null)}
           onMakeOffer={(truck) => {
             setDetailTruck(null);
@@ -234,20 +369,23 @@ export default function App() {
         />
       )}
 
-      {offerTruck && (
+      {offerTruck && !isMediatorReadOnly && (
         <OfferModal
           truck={offerTruck}
           lang={lang}
+          currentUser={currentUser}
           onClose={() => setOfferTruck(null)}
           onSubmitOffer={handleSubmitOffer}
         />
       )}
 
-      {yardTruck && (
+      {yardTruck && !isMediatorReadOnly && (
         <YardVisitModal
           truck={yardTruck}
           lang={lang}
+          currentUser={currentUser}
           onClose={() => setYardTruck(null)}
+          onConfirmYardVisit={handleConfirmYardVisit}
         />
       )}
     </div>

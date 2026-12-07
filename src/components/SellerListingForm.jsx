@@ -35,9 +35,18 @@ const DEFAULT_FORM = {
   docs: { rc: false, insurance: false },
 };
 
-export default function SellerListingForm({ lang, onSubmitPendingLorry, onGoToAdmin }) {
+export default function SellerListingForm({
+  lang,
+  currentUser,
+  onSubmitPendingLorry,
+  onViewMyListings,
+}) {
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState(DEFAULT_FORM);
+  const [form, setForm] = useState(() => ({
+    ...DEFAULT_FORM,
+    ownerName: currentUser?.fullName || '',
+    phone: currentUser?.phone || '',
+  }));
   const [rcFetched, setRcFetched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -100,9 +109,11 @@ export default function SellerListingForm({ lang, onSubmitPendingLorry, onGoToAd
   const handleSubmit = (e) => {
     e.preventDefault();
     onSubmitPendingLorry({
+      sellerId: currentUser?.id,
+      sellerUsername: currentUser?.username,
       regNumber: form.regNumber || 'AP 16 NEW 1024',
-      ownerName: form.ownerName || 'Verified Fleet Owner',
-      phone: form.phone || '+91 98480 00000',
+      ownerName: form.ownerName || currentUser?.fullName || 'Verified Fleet Owner',
+      phone: form.phone || currentUser?.phone || '+91 98480 00000',
       brand: form.brand,
       model: form.model,
       year: Number(form.year),
@@ -118,7 +129,11 @@ export default function SellerListingForm({ lang, onSubmitPendingLorry, onGoToAd
   };
 
   const handleResetForm = () => {
-    setForm(DEFAULT_FORM);
+    setForm({
+      ...DEFAULT_FORM,
+      ownerName: currentUser?.fullName || '',
+      phone: currentUser?.phone || '',
+    });
     setStep(1);
     setSubmitted(false);
   };
@@ -144,10 +159,10 @@ export default function SellerListingForm({ lang, onSubmitPendingLorry, onGoToAd
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
-            onClick={onGoToAdmin}
+            onClick={onViewMyListings}
             className="px-5 py-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-extrabold text-sm shadow-sm cursor-pointer"
           >
-            {t(lang, 'goToAdminBtn')}
+            {t(lang, 'tabMyListedLorries')}
           </button>
           <button
             type="button"

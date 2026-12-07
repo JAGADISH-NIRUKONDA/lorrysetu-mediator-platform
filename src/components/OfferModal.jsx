@@ -2,9 +2,15 @@ import React, { useState } from 'react';
 import { X, CheckCircle2, IndianRupee } from 'lucide-react';
 import { t } from '../i18n/translations';
 
-export default function OfferModal({ truck, lang, onClose, onSubmitOffer }) {
-  const [buyerName, setBuyerName] = useState('');
-  const [buyerPhone, setBuyerPhone] = useState('');
+export default function OfferModal({
+  truck,
+  lang,
+  currentUser,
+  onClose,
+  onSubmitOffer,
+}) {
+  const [buyerName, setBuyerName] = useState(currentUser?.fullName || '');
+  const [buyerPhone, setBuyerPhone] = useState(currentUser?.phone || '');
   const [offerLakhs, setOfferLakhs] = useState(
     Math.max(1, Number((truck.askingPriceLakhs - 1.0).toFixed(2)))
   );

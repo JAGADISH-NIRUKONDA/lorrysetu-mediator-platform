@@ -30,6 +30,7 @@ export const INITIAL_TRUCKS = [
     askingPriceLakhs: 28.5,
     fuelType: 'Diesel • BS6',
     ownerName: 'Sri Sai Srinivasa Roadlines',
+    sellerId: 'USR-SELLER-1',
     image: '/trucks/tata-signa-3518.jpg',
     verified: true,
     inspection: {
@@ -229,8 +230,9 @@ export const INITIAL_TRUCKS = [
 export const INITIAL_PENDING_INSPECTIONS = [
   {
     id: 'PEND-201',
+    sellerId: 'USR-SELLER-1',
     regNumber: 'AP 16 TJ 2940',
-    ownerName: 'Nagarjuna Cargo Movers',
+    ownerName: 'Sri Sai Srinivasa Roadlines',
     phone: '+91 98481 22490',
     brand: 'Ashok Leyland',
     model: '3520 Twin Steering',
@@ -269,10 +271,12 @@ export const INITIAL_NEGOTIATIONS = [
   {
     id: 'NEG-301',
     truckId: 'TRK-101',
+    sellerId: 'USR-SELLER-1',
+    buyerId: 'USR-BUYER-1',
     lorryTitle: 'Tata Signa 3518.T 12-Wheeler',
     location: 'Vijayawada',
     sellerName: 'Sri Sai Srinivasa Roadlines',
-    buyerName: 'Amaravati Fleet Logistics',
+    buyerName: 'Ravi Kumar Fleet',
     buyerPhone: '+91 98490 67123',
     askingPriceLakhs: 28.5,
     offerPriceLakhs: 27.2,
@@ -304,6 +308,21 @@ export const INITIAL_NEGOTIATIONS = [
     offerPriceLakhs: 25.1,
     status: 'Negotiating',
     updatedAt: '2 hours ago',
+  },
+];
+
+export const INITIAL_YARD_VISITS = [
+  {
+    id: 'VISIT-401',
+    truckId: 'TRK-102',
+    buyerId: 'USR-BUYER-1',
+    buyerName: 'Ravi Kumar Fleet',
+    lorryTitle: 'Ashok Leyland AVTR 4825 16-Wheeler',
+    yardName: 'Medchal Highway Logistics Hub, Hyderabad',
+    date: '2026-12-09',
+    slot: '10:00 AM - 12:00 PM',
+    phone: '+91 98490 67123',
+    status: 'Scheduled',
   },
 ];
 
