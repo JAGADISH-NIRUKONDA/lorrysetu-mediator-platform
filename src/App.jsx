@@ -9,6 +9,8 @@ import OfferModal from './components/OfferModal';
 import YardVisitModal from './components/YardVisitModal';
 import SellerListingForm from './components/SellerListingForm';
 import MediatorAdmin from './components/MediatorAdmin';
+import FareCalculator from './components/FareCalculator';
+import { SearchFilterPreview } from './components/SearchFilterBar';
 import { useAuth } from './context/AuthContext';
 import {
   INITIAL_TRUCKS,
@@ -344,6 +346,12 @@ export default function App() {
             onMakeOffer={() => {}}
           />
         )}
+
+        {/* Shared Testable Tab: Freight & Commission Calculator */}
+        {activeTab === 'fare_calculator' && <FareCalculator />}
+
+        {/* Shared Testable Tab: Load & Lorry Search & Filter Preview */}
+        {activeTab === 'search_filter_preview' && <SearchFilterPreview />}
       </main>
 
       {/* Footer */}
