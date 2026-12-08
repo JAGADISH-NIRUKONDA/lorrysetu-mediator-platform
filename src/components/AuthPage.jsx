@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Truck,
   ShieldCheck,
@@ -11,9 +11,11 @@ import {
   Tag,
   ClipboardCheck,
   AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, t } from '../i18n/translations';
+import { validateLoginForm } from '../utils/loginValidation';
 
 export default function AuthPage({ lang, onLangChange }) {
   const { login, loginDemo, signup, demoUsers } = useAuth();
@@ -23,6 +25,20 @@ export default function AuthPage({ lang, onLangChange }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loginErrors, setLoginErrors] = useState({});
+  const [isLoginSubmitting, setIsLoginSubmitting] = useState(false);
+
+  const loginTimerRef = useRef(null);
+  const loginEmailRef = useRef(null);
+  const loginPasswordRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (loginTimerRef.current) {
+        clearTimeout(loginTimerRef.current);
+      }
+    };
+  }, []);
 
   // Signup form state
   const [fullName, setFullName] = useState('');
@@ -33,13 +49,41 @@ export default function AuthPage({ lang, onLangChange }) {
 
   const [errorKey, setErrorKey] = useState('');
 
+  const clearLoginFieldError = (field) => {
+    setLoginErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
   const handleLoginSubmit = (e) => {
     e.preventDefault();
+    if (isLoginSubmitting) return;
+
     setErrorKey('');
-    const res = login({ identifier, password });
-    if (!res.ok) {
-      setErrorKey(res.errorKey);
+    const validation = validateLoginForm({ email: identifier, password });
+    if (!validation.isValid) {
+      setLoginErrors(validation.errorKeys);
+      if (validation.errorKeys.email && loginEmailRef.current) {
+        loginEmailRef.current.focus();
+      } else if (validation.errorKeys.password && loginPasswordRef.current) {
+        loginPasswordRef.current.focus();
+      }
+      return;
     }
+
+    setLoginErrors({});
+    setIsLoginSubmitting(true);
+
+    loginTimerRef.current = setTimeout(() => {
+      const res = login({ identifier: identifier.trim(), password });
+      setIsLoginSubmitting(false);
+      if (!res.ok) {
+        setErrorKey(res.errorKey);
+      }
+    }, 150);
   };
 
   const handleSignupSubmit = (e) => {
@@ -212,6 +256,7 @@ export default function AuthPage({ lang, onLangChange }) {
               onClick={() => {
                 setMode('login');
                 setErrorKey('');
+                setLoginErrors({});
               }}
               className={`py-4 text-sm font-extrabold flex items-center justify-center gap-2 border-b-3 transition-colors cursor-pointer ${
                 mode === 'login'
@@ -226,8 +271,13 @@ export default function AuthPage({ lang, onLangChange }) {
             <button
               type="button"
               onClick={() => {
+                if (loginTimerRef.current) {
+                  clearTimeout(loginTimerRef.current);
+                }
+                setIsLoginSubmitting(false);
                 setMode('signup');
                 setErrorKey('');
+                setLoginErrors({});
               }}
               className={`py-4 text-sm font-extrabold flex items-center justify-center gap-2 border-b-3 transition-colors cursor-pointer ${
                 mode === 'signup'
@@ -242,46 +292,98 @@ export default function AuthPage({ lang, onLangChange }) {
 
           <div className="p-6 sm:p-7">
             {errorKey && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-center gap-2">
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-center gap-2"
+              >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{t(lang, errorKey)}</span>
               </div>
             )}
 
             {mode === 'login' ? (
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t(lang, 'authEmailOrUsername')}
+                  <label
+                    htmlFor="login-email"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
+                    {t(lang, 'authEmail')}
                   </label>
                   <input
-                    type="text"
+                    ref={loginEmailRef}
+                    id="login-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
                     required
                     value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder={t(lang, 'authEmailOrUsername')}
-                    className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
+                    onChange={(e) => {
+                      setIdentifier(e.target.value);
+                      clearLoginFieldError('email');
+                      if (errorKey) setErrorKey('');
+                    }}
+                    placeholder={t(lang, 'authEmailPlaceholder')}
+                    aria-invalid={Boolean(loginErrors.email)}
+                    aria-describedby={
+                      loginErrors.email ? 'login-email-error' : undefined
+                    }
+                    className={`w-full px-4 py-3 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] transition-colors ${
+                      loginErrors.email
+                        ? 'border-red-400 focus:border-red-500'
+                        : 'border-slate-200 focus:border-[#1E293B]'
+                    }`}
                   />
+                  {loginErrors.email && (
+                    <p
+                      id="login-email-error"
+                      role="alert"
+                      className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t(lang, loginErrors.email)}</span>
+                    </p>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
                     {t(lang, 'authPassword')}
                   </label>
                   <div className="relative">
                     <input
+                      ref={loginPasswordRef}
+                      id="login-password"
+                      name="password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
                       required
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearLoginFieldError('password');
+                        if (errorKey) setErrorKey('');
+                      }}
                       placeholder="••••••••"
-                      className="w-full pl-4 pr-11 py-3 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
+                      aria-invalid={Boolean(loginErrors.password)}
+                      aria-describedby={
+                        loginErrors.password ? 'login-password-error' : undefined
+                      }
+                      className={`w-full pl-4 pr-11 py-3 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] transition-colors ${
+                        loginErrors.password
+                          ? 'border-red-400 focus:border-red-500'
+                          : 'border-slate-200 focus:border-[#1E293B]'
+                      }`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                       aria-label="Toggle password visibility"
+                      aria-pressed={showPassword}
                     >
                       {showPassword ? (
                         <EyeOff className="w-5 h-5" />
@@ -290,13 +392,32 @@ export default function AuthPage({ lang, onLangChange }) {
                       )}
                     </button>
                   </div>
+                  {loginErrors.password && (
+                    <p
+                      id="login-password-error"
+                      role="alert"
+                      className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t(lang, loginErrors.password)}</span>
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-extrabold text-sm shadow-sm transition-colors cursor-pointer"
+                  disabled={isLoginSubmitting}
+                  aria-busy={isLoginSubmitting}
+                  className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] disabled:bg-orange-400 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  {t(lang, 'btnSignIn')}
+                  {isLoginSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>{t(lang, 'btnSigningIn')}</span>
+                    </>
+                  ) : (
+                    <span>{t(lang, 'btnSignIn')}</span>
+                  )}
                 </button>
               </form>
             ) : (
