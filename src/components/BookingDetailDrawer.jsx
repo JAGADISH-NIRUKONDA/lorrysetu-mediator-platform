@@ -15,6 +15,7 @@ import {
   formatBookingDuration,
 } from '../utils/bookingTimeline';
 import { formatINR } from '../utils/finance';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import BackhaulSuggestions from './BackhaulSuggestions';
 
 const STATUS_BADGES = {
@@ -43,6 +44,14 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
   useEffect(() => {
     setCopied(false);
   }, [booking?.bookingRef]);
+
+  useKeyboardShortcuts({
+    onEscape: () => {
+      if (booking && onClose) {
+        onClose();
+      }
+    },
+  });
 
   if (!booking) return null;
 
