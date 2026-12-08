@@ -16,6 +16,7 @@ import { useListingFilter } from '../hooks/useListingFilter';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
+import ActivityFeedPanel from './ActivityFeedPanel';
 
 /**
  * Reusable empty-state UI shown whenever no listings match the active filters.
@@ -341,6 +342,8 @@ export function SearchFilterPreview() {
           </div>
         </section>
       )}
+
+      <ActivityFeedPanel defaultOpen={false} />
 
       {matchingLoad && (
         <MatchModal

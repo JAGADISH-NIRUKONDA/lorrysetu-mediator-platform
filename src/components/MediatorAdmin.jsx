@@ -15,6 +15,7 @@ import {
   formatIndianNumber,
 } from '../utils/finance';
 import { t } from '../i18n/translations';
+import ActivityFeedPanel from './ActivityFeedPanel';
 
 export default function MediatorAdmin({
   lang,
@@ -266,6 +267,8 @@ export default function MediatorAdmin({
           </table>
         </div>
       </section>
+
+      <ActivityFeedPanel defaultOpen />
 
       {/* Lock Deal & Commission Calculator Modal */}
       {selectedNeg && (
