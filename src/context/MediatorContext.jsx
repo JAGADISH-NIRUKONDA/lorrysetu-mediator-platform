@@ -48,6 +48,20 @@ function loadInitialMediatorState() {
   }
 }
 
+const BLOCKED_MATCH_STATUSES = new Set(['Matched', 'In-Transit', 'Delivered']);
+
+export const TRIP_STATUS_ORDER = ['Requested', 'Matched', 'In-Transit', 'Delivered'];
+
+export const NEXT_TRIP_STATUS = {
+  Requested: 'Matched',
+  Matched: 'In-Transit',
+  'In-Transit': 'Delivered',
+};
+
+export function getNextTripStatus(currentStatus) {
+  return NEXT_TRIP_STATUS[currentStatus] || null;
+}
+
 function formatDateYYYYMMDD(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -98,13 +112,37 @@ export function MediatorProvider({ children }) {
       return { ok: false, error: `Load ${loadId} was not found.` };
     }
     if (lorry.verified !== true) {
-      return { ok: false, error: `Lorry ${lorry.id} must be verified before matching.` };
+      return { ok: false, error: `Lorry ${lorry.id} is unverified and cannot be matched.` };
     }
-    if (lorry.status !== 'Available') {
-      return { ok: false, error: `Lorry ${lorry.id} is not Available (current: ${lorry.status}).` };
+    if (BLOCKED_MATCH_STATUSES.has(lorry.status) || lorry.status !== 'Available') {
+      return {
+        ok: false,
+        error: `Lorry ${lorry.id} is already ${lorry.status} and cannot be double-booked.`,
+      };
     }
-    if (load.status !== 'Requested') {
-      return { ok: false, error: `Load ${load.id} must have status "Requested" (current: ${load.status}).` };
+    if (BLOCKED_MATCH_STATUSES.has(load.status) || load.status !== 'Requested') {
+      return {
+        ok: false,
+        error: `Load ${load.id} is already ${load.status} and cannot be double-booked.`,
+      };
+    }
+
+    const hasActiveLorryBooking = current.bookings.some(
+      (b) => b.lorryId === lorry.id && b.status !== 'Delivered'
+    );
+    if (hasActiveLorryBooking) {
+      return {
+        ok: false,
+        error: `Lorry ${lorry.id} already has an active booking and cannot be double-booked.`,
+      };
+    }
+
+    const hasLoadBooking = current.bookings.some((b) => b.loadId === load.id);
+    if (hasLoadBooking) {
+      return {
+        ok: false,
+        error: `Load ${load.id} already has a booking and cannot be double-booked.`,
+      };
     }
 
     const effectiveDistance =
@@ -180,6 +218,74 @@ export function MediatorProvider({ children }) {
     return freshState;
   }, []);
 
+  /**
+   * Advances a booking through the strict forward-only trip lifecycle:
+   * Requested -> Matched -> In-Transit -> Delivered
+   * Rejects any attempt to skip stages, move backward, or advance past Delivered.
+   */
+  const advanceTripStatus = useCallback((bookingRef, targetStatus) => {
+    const current = stateRef.current;
+    const booking = current.bookings.find((b) => b.bookingRef === bookingRef);
+
+    if (!booking) {
+      return { ok: false, error: `Booking ${bookingRef} was not found.` };
+    }
+
+    if (booking.status === 'Delivered') {
+      return {
+        ok: false,
+        error: `Booking ${bookingRef} is already Delivered and cannot advance further.`,
+      };
+    }
+
+    const nextStatus = getNextTripStatus(booking.status);
+    if (!nextStatus) {
+      return {
+        ok: false,
+        error: `Invalid current status "${booking.status}" for booking ${bookingRef}.`,
+      };
+    }
+
+    if (targetStatus !== undefined && targetStatus !== nextStatus) {
+      return {
+        ok: false,
+        error: `Invalid transition from "${booking.status}" to "${targetStatus}". Next valid stage is "${nextStatus}".`,
+      };
+    }
+
+    const timestamp = new Date().toISOString();
+    const updatedBooking = {
+      ...booking,
+      status: nextStatus,
+      statusLogs: [
+        ...(Array.isArray(booking.statusLogs) ? booking.statusLogs : []),
+        { status: nextStatus, timestamp },
+      ],
+    };
+
+    const nextState = {
+      lorries: current.lorries.map((item) =>
+        item.id === booking.lorryId ? { ...item, status: nextStatus } : item
+      ),
+      loads: current.loads.map((item) =>
+        item.id === booking.loadId ? { ...item, status: nextStatus } : item
+      ),
+      bookings: current.bookings.map((item) =>
+        item.bookingRef === bookingRef ? updatedBooking : item
+      ),
+    };
+
+    stateRef.current = nextState;
+    setState(nextState);
+
+    return {
+      ok: true,
+      booking: updatedBooking,
+      previousStatus: booking.status,
+      nextStatus,
+    };
+  }, []);
+
   return (
     <MediatorContext.Provider
       value={{
@@ -188,6 +294,7 @@ export function MediatorProvider({ children }) {
         bookings: state.bookings,
         matchLorryToLoad,
         resetDemoData,
+        advanceTripStatus,
       }}
     >
       {children}
