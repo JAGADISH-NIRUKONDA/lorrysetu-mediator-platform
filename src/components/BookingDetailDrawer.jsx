@@ -16,6 +16,7 @@ import {
 } from '../utils/bookingTimeline';
 import { formatINR } from '../utils/finance';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import BackhaulSuggestions from './BackhaulSuggestions';
 
 const STATUS_BADGES = {
   Requested: 'bg-orange-100 text-[#F97316]',
@@ -267,6 +268,8 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
               </div>
             </div>
           </section>
+          {/* Backhaul Return-Load Opportunities */}
+          <BackhaulSuggestions booking={booking} lorry={lorry} />
         </div>
 
         {/* Drawer Footer */}
