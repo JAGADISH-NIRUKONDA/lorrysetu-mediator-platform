@@ -88,12 +88,16 @@ export function AuthProvider({ children }) {
 
   const login = ({ identifier, password }) => {
     const cleanId = (identifier || '').trim().toLowerCase();
-    const matched = users.find(
-      (u) =>
+    const digitsId = (identifier || '').replace(/\D/g, '').slice(-10);
+    const matched = users.find((u) => {
+      const userMobile = (u.phone || u.mobile || '').replace(/\D/g, '').slice(-10);
+      return (
         (u.email.toLowerCase() === cleanId ||
-          u.username.toLowerCase() === cleanId) &&
+          (u.username && u.username.toLowerCase() === cleanId) ||
+          (digitsId.length === 10 && userMobile === digitsId)) &&
         u.password === password
-    );
+      );
+    });
 
     if (!matched) {
       return { ok: false, errorKey: 'authInvalidCredentials' };
@@ -112,23 +116,52 @@ export function AuthProvider({ children }) {
     return { ok: true, user: safeUser };
   };
 
-  const signup = ({ fullName, username, email, password, role }) => {
-    const cleanUsername = (username || '').trim().toLowerCase();
+  const signup = ({
+    fullName,
+    username,
+    email,
+    mobile,
+    phone,
+    password,
+    confirmPassword,
+    role,
+  }) => {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanName = (fullName || '').trim();
+    const rawMobile = (mobile || phone || '').trim();
+    const cleanMobile = rawMobile.replace(/\D/g, '').slice(-10);
+    const cleanUsername = (
+      username ||
+      cleanEmail.split('@')[0] ||
+      cleanName.replace(/\s+/g, '_')
+    )
+      .trim()
+      .toLowerCase();
 
-    if (!cleanName || !cleanUsername || !cleanEmail || !password) {
+    if (!cleanName || !cleanEmail || !password) {
       return { ok: false, errorKey: 'authMissingFields' };
     }
 
-    const duplicate = users.some(
-      (u) =>
-        u.username.toLowerCase() === cleanUsername ||
-        u.email.toLowerCase() === cleanEmail
-    );
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return { ok: false, errorKey: 'authPasswordMismatch' };
+    }
+
+    const duplicate = users.some((u) => {
+      const existingMobile = (u.phone || u.mobile || '').replace(/\D/g, '').slice(-10);
+      return (
+        u.email.toLowerCase() === cleanEmail ||
+        (cleanMobile.length === 10 && existingMobile === cleanMobile)
+      );
+    });
     if (duplicate) {
       return { ok: false, errorKey: 'authDuplicateUser' };
     }
+
+    const selectedRole = role || 'buyer';
+    const dashboardRole =
+      selectedRole === 'driver' || selectedRole === 'transport_company'
+        ? 'seller'
+        : selectedRole;
 
     const newUser = {
       id: `USR-${Date.now().toString().slice(-5)}`,
@@ -136,8 +169,9 @@ export function AuthProvider({ children }) {
       username: cleanUsername,
       email: cleanEmail,
       password,
-      role: role || 'buyer',
-      phone: '+91 98480 00000',
+      role: dashboardRole,
+      accountType: selectedRole,
+      phone: cleanMobile ? `+91 ${cleanMobile}` : '+91 98480 00000',
     };
 
     setUsers((prev) => [...prev, newUser]);

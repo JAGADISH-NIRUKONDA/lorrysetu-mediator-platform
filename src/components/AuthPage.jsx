@@ -14,9 +14,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, t } from '../i18n/translations';
+import RegistrationPage from './RegistrationPage';
 
 export default function AuthPage({ lang, onLangChange }) {
-  const { login, loginDemo, signup, demoUsers } = useAuth();
+  const { login, loginDemo, demoUsers } = useAuth();
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
 
   // Login form state
@@ -24,34 +25,12 @@ export default function AuthPage({ lang, onLangChange }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Signup form state
-  const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [signupPassword, setSignupPassword] = useState('');
-  const [role, setRole] = useState('buyer');
-
   const [errorKey, setErrorKey] = useState('');
 
   const handleLoginSubmit = (e) => {
     e.preventDefault();
     setErrorKey('');
     const res = login({ identifier, password });
-    if (!res.ok) {
-      setErrorKey(res.errorKey);
-    }
-  };
-
-  const handleSignupSubmit = (e) => {
-    e.preventDefault();
-    setErrorKey('');
-    const res = signup({
-      fullName,
-      username,
-      email,
-      password: signupPassword,
-      role,
-    });
     if (!res.ok) {
       setErrorKey(res.errorKey);
     }
@@ -298,112 +277,30 @@ export default function AuthPage({ lang, onLangChange }) {
                 >
                   {t(lang, 'btnSignIn')}
                 </button>
+
+                <div className="pt-3 border-t border-slate-100 text-center text-xs sm:text-sm font-semibold text-slate-600">
+                  <span>{t(lang, 'authNewHere')} </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('signup');
+                      setErrorKey('');
+                    }}
+                    className="font-extrabold text-[#F97316] hover:text-[#EA580C] underline underline-offset-4 cursor-pointer"
+                  >
+                    {t(lang, 'authTabSignup')}
+                  </button>
+                </div>
               </form>
             ) : (
-              <form onSubmit={handleSignupSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t(lang, 'authFullName')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Srinivas Transport"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                      {t(lang, 'authUsername')}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="srinivas_fleet"
-                      className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                      {t(lang, 'authEmail')}
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@fleet.in"
-                      className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t(lang, 'authPassword')}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={4}
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    placeholder="Min 4 characters"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                    {t(lang, 'authSelectRole')}
-                  </label>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {[
-                      { id: 'buyer', labelKey: 'roleBuyer', icon: ShoppingBag },
-                      { id: 'seller', labelKey: 'roleSeller', icon: Tag },
-                      { id: 'mediator', labelKey: 'roleMediator', icon: ClipboardCheck },
-                    ].map((r) => {
-                      const Icon = r.icon;
-                      const active = role === r.id;
-                      return (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => setRole(r.id)}
-                          className={`p-3 rounded-xl border-2 flex flex-col items-center gap-1.5 text-center transition-all cursor-pointer ${
-                            active
-                              ? 'border-[#F97316] bg-orange-50 text-[#1E293B]'
-                              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                          }`}
-                        >
-                          <Icon
-                            className={`w-5 h-5 ${
-                              active ? 'text-[#F97316]' : 'text-slate-400'
-                            }`}
-                          />
-                          <span className="text-xs font-extrabold">
-                            {t(lang, r.labelKey)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-3.5 rounded-xl bg-[#16A34A] hover:bg-green-700 text-white font-extrabold text-sm shadow-sm transition-colors cursor-pointer"
-                >
-                  {t(lang, 'btnCreateAccount')}
-                </button>
-              </form>
+              <RegistrationPage
+                embedded
+                lang={lang}
+                onSwitchToLogin={() => {
+                  setMode('login');
+                  setErrorKey('');
+                }}
+              />
             )}
           </div>
         </div>
