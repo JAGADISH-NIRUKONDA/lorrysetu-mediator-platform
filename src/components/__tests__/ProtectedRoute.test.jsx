@@ -66,7 +66,7 @@ describe('Feature 11: Protected Routes & Session Restoration', () => {
     });
     expect(getLoginSubmitButton()).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
+    fireEvent.change(screen.getByLabelText(/email address or mobile number/i), {
       target: { value: 'seller@fleet.in' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
@@ -160,7 +160,7 @@ describe('Feature 11: Protected Routes & Session Restoration', () => {
     // Public /register renders registration page cleanly
     const { unmount } = renderAppAt('/register');
     expect(
-      screen.getByRole('button', { name: /create account & sign in/i })
+      screen.getByRole('button', { name: /^create account$/i })
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe('/register');
     unmount();

@@ -66,7 +66,7 @@ describe('Login API Integration, Security & Role-Based Dashboard Navigation', ()
 
     renderWithProviders();
 
-    fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
+    fireEvent.change(screen.getByLabelText(/email address or mobile number/i), {
       target: { value: 'buyer@fleet.in' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
@@ -100,7 +100,7 @@ describe('Login API Integration, Security & Role-Based Dashboard Navigation', ()
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/ravi kumar fleet/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/ravi kumar fleet/i).length).toBeGreaterThan(0);
     });
 
     expect(localStorage.getItem(AUTH_TOKEN_KEY)).toBe('jwt-customer-token');
@@ -165,7 +165,7 @@ describe('Login API Integration, Security & Role-Based Dashboard Navigation', ()
 
     const { unmount } = renderWithProviders();
 
-    fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
+    fireEvent.change(screen.getByLabelText(/email address or mobile number/i), {
       target: { value: 'seller@fleet.in' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
@@ -182,7 +182,7 @@ describe('Login API Integration, Security & Role-Based Dashboard Navigation', ()
 
     renderWithProviders();
 
-    fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
+    fireEvent.change(screen.getByLabelText(/email address or mobile number/i), {
       target: { value: 'mediator@fleet.in' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
@@ -209,7 +209,7 @@ describe('Login API Integration, Security & Role-Based Dashboard Navigation', ()
 
     renderWithProviders();
 
-    fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
+    fireEvent.change(screen.getByLabelText(/email address or mobile number/i), {
       target: { value: 'buyer@fleet.in' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {

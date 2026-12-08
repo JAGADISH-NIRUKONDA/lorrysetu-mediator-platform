@@ -87,8 +87,8 @@ export function validateRegistrationInput(input = {}) {
 
   const errors = {};
 
-  if (fullName.length < 3 || fullName.length > 80) {
-    errors.fullName = 'Full name must be between 3 and 80 characters.';
+  if (fullName.length < 2 || fullName.length > 80) {
+    errors.fullName = 'Full name must be between 2 and 80 characters.';
   }
 
   if (!email || !EMAIL_REGEX.test(email)) {
@@ -133,15 +133,13 @@ export function validateLoginInput(input = {}) {
   const password = String(input.password || '');
   const errors = {};
 
-  let identifierType = 'email';
+  let identifierType = 'username';
   let normalizedIdentifier = rawIdentifier.toLowerCase();
 
   if (!rawIdentifier) {
-    errors.email = 'Please enter your email address.';
-    errors.identifier = 'Please enter your email address.';
+    errors.identifier = 'Email address or mobile number is required.';
   } else if (rawIdentifier.includes('@')) {
     if (!EMAIL_REGEX.test(normalizeEmail(rawIdentifier))) {
-      errors.email = 'Please enter a valid email address.';
       errors.identifier = 'Please enter a valid email address.';
     } else {
       identifierType = 'email';
@@ -150,20 +148,17 @@ export function validateLoginInput(input = {}) {
   } else if (/^[\d\s+\-()]+$/.test(rawIdentifier)) {
     const mobileRes = normalizeMobile(rawIdentifier);
     if (!mobileRes.valid) {
-      errors.email = 'Please enter a valid email address or 10-digit mobile number.';
-      errors.identifier =
-        'Please enter a valid email address or 10-digit mobile number.';
+      errors.identifier = 'Please enter a valid 10-digit mobile number.';
     } else {
       identifierType = 'mobile';
       normalizedIdentifier = mobileRes.normalized;
     }
-  } else {
-    errors.email = 'Please enter a valid email address.';
-    errors.identifier = 'Please enter a valid email address.';
+  } else if (rawIdentifier.length < 3) {
+    errors.identifier = 'Enter a valid email address or mobile number.';
   }
 
   if (!password || !password.trim()) {
-    errors.password = 'Please enter your password.';
+    errors.password = 'Password is required.';
   }
 
   return {

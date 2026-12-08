@@ -53,7 +53,7 @@ function sanitizeUserRecord(rawUser) {
   const { password: _pwd, passwordHash: _ph, password_hash: _phSnake, ...safe } = rawUser;
   return {
     ...safe,
-    dashboardRole: getDashboardRole(safe.role),
+    dashboardRole: safe.dashboardRole || getDashboardRole(safe.role),
   };
 }
 
@@ -213,7 +213,7 @@ export function AuthProvider({ children }) {
       ok: true,
       status: res.status,
       user: safeUser,
-      message: res.message,
+      message: res.message || 'Signed in successfully.',
     };
   };
 
@@ -288,7 +288,7 @@ export function AuthProvider({ children }) {
       ok: true,
       status: res.status,
       user: safeUser,
-      message: res.message,
+      message: res.message || 'Registration successful!',
     };
   };
 

@@ -62,7 +62,7 @@ export default function App() {
   });
 
   const currentDashboardRole = currentUser
-    ? getDashboardRole(currentUser.role)
+    ? currentUser.dashboardRole || getDashboardRole(currentUser.role)
     : 'buyer';
   const [activeTab, setActiveTab] = useState(() => {
     const initialRoute =

@@ -103,7 +103,8 @@ export function createAuthRouter({
       if (err instanceof JwtConfigError || err instanceof JwtSigningError) {
         return res.status(503).json({
           ok: false,
-          error: 'Authentication service is temporarily unavailable due to server configuration.',
+          error:
+            'Authentication service is temporarily unavailable due to server configuration.',
         });
       }
       const mapped = classifyDatabaseError(err);
@@ -134,7 +135,7 @@ export function createAuthRouter({
       if (!user) {
         return res.status(401).json({
           ok: false,
-          error: 'Invalid email address or password.',
+          error: 'Invalid email/mobile number or password.',
         });
       }
 
@@ -149,7 +150,7 @@ export function createAuthRouter({
       if (!matches) {
         return res.status(401).json({
           ok: false,
-          error: 'Invalid email address or password.',
+          error: 'Invalid email/mobile number or password.',
         });
       }
 
@@ -165,7 +166,8 @@ export function createAuthRouter({
       if (err instanceof JwtConfigError || err instanceof JwtSigningError) {
         return res.status(503).json({
           ok: false,
-          error: 'Authentication service is temporarily unavailable due to server configuration.',
+          error:
+            'Authentication service is temporarily unavailable due to server configuration.',
         });
       }
       const mapped = classifyDatabaseError(err);
