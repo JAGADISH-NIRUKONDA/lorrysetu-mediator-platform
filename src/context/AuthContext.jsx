@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { registerUser } from '../services/authApi';
 
 const USERS_STORAGE_KEY = 'lorrysetu_users_v1';
 const CURRENT_USER_KEY = 'lorrysetu_current_user_v1';
@@ -42,7 +43,7 @@ function loadInitialUsers() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEMO_USERS;
 
-    // Keep custom signups and refresh demo users from active .env config
+    // Keep custom non-password entries if any and refresh demo users from .env
     const demoIds = new Set(DEMO_USERS.map((d) => d.id));
     const customUsers = parsed.filter((u) => !demoIds.has(u.id));
     return [...DEMO_USERS, ...customUsers];
@@ -63,16 +64,8 @@ function loadCurrentUser() {
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [users, setUsers] = useState(loadInitialUsers);
+  const [users] = useState(loadInitialUsers);
   const [currentUser, setCurrentUser] = useState(loadCurrentUser);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [users]);
 
   useEffect(() => {
     try {
@@ -91,7 +84,7 @@ export function AuthProvider({ children }) {
     const matched = users.find(
       (u) =>
         (u.email.toLowerCase() === cleanId ||
-          u.username.toLowerCase() === cleanId) &&
+          (u.username && u.username.toLowerCase() === cleanId)) &&
         u.password === password
     );
 
@@ -112,38 +105,42 @@ export function AuthProvider({ children }) {
     return { ok: true, user: safeUser };
   };
 
-  const signup = ({ fullName, username, email, password, role }) => {
-    const cleanUsername = (username || '').trim().toLowerCase();
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const cleanName = (fullName || '').trim();
+  /**
+   * Registers a new user against the backend API without storing plain-text
+   * passwords on the frontend and without auto-logging in so the user is
+   * redirected to the Login view.
+   */
+  const signup = async ({
+    fullName,
+    email,
+    mobile,
+    password,
+    confirmPassword,
+    role,
+  }) => {
+    const cleanName = String(fullName || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanMobile = String(mobile || '').trim();
+    const cleanRole = String(role || '').trim().toLowerCase();
 
-    if (!cleanName || !cleanUsername || !cleanEmail || !password) {
-      return { ok: false, errorKey: 'authMissingFields' };
+    if (!cleanName || !cleanEmail || !cleanMobile || !password || !cleanRole) {
+      return {
+        ok: false,
+        error: 'Please fill in all required registration fields.',
+        fieldErrors: {},
+      };
     }
 
-    const duplicate = users.some(
-      (u) =>
-        u.username.toLowerCase() === cleanUsername ||
-        u.email.toLowerCase() === cleanEmail
-    );
-    if (duplicate) {
-      return { ok: false, errorKey: 'authDuplicateUser' };
-    }
-
-    const newUser = {
-      id: `USR-${Date.now().toString().slice(-5)}`,
+    const result = await registerUser({
       fullName: cleanName,
-      username: cleanUsername,
       email: cleanEmail,
+      mobile: cleanMobile,
       password,
-      role: role || 'buyer',
-      phone: '+91 98480 00000',
-    };
+      confirmPassword,
+      role: cleanRole,
+    });
 
-    setUsers((prev) => [...prev, newUser]);
-    const { password: _pwd, ...safeUser } = newUser;
-    setCurrentUser(safeUser);
-    return { ok: true, user: safeUser };
+    return result;
   };
 
   const logout = () => {
