@@ -1,0 +1,101 @@
+import React from 'react';
+import {
+  Package,
+  ArrowRight,
+  Calendar,
+  Weight,
+  Handshake,
+} from 'lucide-react';
+import { formatINR } from '../utils/finance';
+
+const STATUS_BADGES = {
+  Available: 'bg-green-100 text-[#16A34A]',
+  Requested: 'bg-orange-100 text-[#F97316]',
+  Matched: 'bg-sky-100 text-sky-800',
+  'In-Transit': 'bg-amber-100 text-amber-900',
+  Delivered: 'bg-slate-200 text-slate-700',
+};
+
+/**
+ * Placeholder wrapper card for Member 3's Load Card template.
+ * Strictly accepts the agreed listing schema props so Member 3's card can drop in seamlessly.
+ */
+export default function LoadCard({
+  id,
+  truckType,
+  capacityTons,
+  routeFrom,
+  routeTo,
+  availableDate,
+  fareEstimate,
+  status,
+  onMatchLorry,
+}) {
+  const netFare =
+    typeof fareEstimate === 'object' && fareEstimate !== null
+      ? fareEstimate.netPayable
+      : Number(fareEstimate || 0);
+
+  return (
+    <article className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-md bg-slate-100 text-[#1E293B]">
+          <Package className="w-3.5 h-3.5 text-[#1E293B]" />
+          <span>
+            {id ? `${id} • ` : ''}
+            {truckType}
+          </span>
+        </span>
+
+        <span
+          className={`text-xs font-extrabold px-2.5 py-1 rounded-full ${
+            STATUS_BADGES[status] || 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          {status}
+        </span>
+      </div>
+
+      <div>
+        <div className="flex items-center gap-2 text-base font-extrabold text-[#1E293B]">
+          <span>{routeFrom}</span>
+          <ArrowRight className="w-4 h-4 text-[#F97316] shrink-0" />
+          <span>{routeTo}</span>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
+          <span className="inline-flex items-center gap-1">
+            <Weight className="w-3.5 h-3.5 text-slate-500" />
+            {capacityTons} Tons Load
+          </span>
+          {availableDate && (
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5 text-slate-500" />
+              {availableDate}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold text-slate-500">Est. Net Fare</p>
+          <p className="text-base font-extrabold text-[#1E293B]">
+            {formatINR(netFare)}
+          </p>
+        </div>
+
+        {status === 'Requested' && onMatchLorry && (
+          <button
+            type="button"
+            onClick={onMatchLorry}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-extrabold shadow-xs transition-colors cursor-pointer"
+          >
+            <Handshake className="w-3.5 h-3.5" />
+            <span>Match Lorry</span>
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}

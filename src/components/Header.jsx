@@ -8,6 +8,8 @@ import {
   ShoppingBag,
   Tag,
   User,
+  Calculator,
+  Search,
 } from 'lucide-react';
 import { LANGUAGES, t } from '../i18n/translations';
 
@@ -53,6 +55,16 @@ export default function Header({
         label: t(lang, 'tabMyOffersVisits'),
         badge: buyerActivityCount,
       },
+      {
+        id: 'fare_calculator',
+        label: 'Fare Calculator',
+        icon: Calculator,
+      },
+      {
+        id: 'search_filter_preview',
+        label: 'Search & Filter',
+        icon: Search,
+      },
     ],
     seller: [
       {
@@ -61,6 +73,16 @@ export default function Header({
         badge: sellerListingsCount,
       },
       { id: 'sell', label: t(lang, 'tabListNewLorry') },
+      {
+        id: 'fare_calculator',
+        label: 'Fare Calculator',
+        icon: Calculator,
+      },
+      {
+        id: 'search_filter_preview',
+        label: 'Search & Filter',
+        icon: Search,
+      },
     ],
     mediator: [
       {
@@ -70,6 +92,16 @@ export default function Header({
         icon: ClipboardCheck,
       },
       { id: 'marketplace', label: t(lang, 'tabLiveMarketplaceReadOnly') },
+      {
+        id: 'fare_calculator',
+        label: 'Fare Calculator',
+        icon: Calculator,
+      },
+      {
+        id: 'search_filter_preview',
+        label: 'Search & Filter',
+        icon: Search,
+      },
     ],
   };
 

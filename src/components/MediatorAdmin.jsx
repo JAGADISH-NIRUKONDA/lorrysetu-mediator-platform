@@ -15,6 +15,8 @@ import {
   formatIndianNumber,
 } from '../utils/finance';
 import { t } from '../i18n/translations';
+import { useMediator } from '../context/MediatorContext';
+import TripStatusTracker from './TripStatusTracker';
 
 export default function MediatorAdmin({
   lang,
@@ -25,6 +27,7 @@ export default function MediatorAdmin({
   onApprovePending,
   onLockDeal,
 }) {
+  const { bookings } = useMediator();
   const [selectedNeg, setSelectedNeg] = useState(null);
   const [agreedPriceLakhs, setAgreedPriceLakhs] = useState(0);
 
@@ -264,6 +267,33 @@ export default function MediatorAdmin({
               })}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* Active Freight Trip Lifecycle Section */}
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-[#F8FAFC]">
+          <h2 className="text-base sm:text-lg font-extrabold text-[#1E293B] flex items-center gap-2">
+            <Truck className="w-5 h-5 text-[#F97316]" />
+            <span>Active Trip Bookings ({bookings.length})</span>
+          </h2>
+          <span className="text-xs font-bold text-slate-500">
+            Requested → Matched → In-Transit → Delivered
+          </span>
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {bookings.length === 0 ? (
+            <p className="text-sm font-semibold text-slate-500 text-center py-4">
+              No active matched trips yet. Match a Requested load in the Search &amp; Filter tab to track its trip lifecycle here.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {bookings.map((b) => (
+                <TripStatusTracker key={b.bookingRef} booking={b} />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
