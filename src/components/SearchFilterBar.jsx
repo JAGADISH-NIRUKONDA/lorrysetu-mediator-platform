@@ -6,14 +6,17 @@ import {
   Weight,
   Calendar,
   RotateCcw,
-  CheckCircle2,
-  ArrowRight,
   Package,
+  Handshake,
 } from 'lucide-react';
 import { FREIGHT_TRUCK_TYPES } from '../utils/fareCalculator';
 import { formatINR } from '../utils/finance';
-import { mockLorries, mockLoads } from '../data/mockListings';
+import { useMediator } from '../context/MediatorContext';
 import { useListingFilter } from '../hooks/useListingFilter';
+import FreightLorryCard from './FreightLorryCard';
+import LoadCard from './LoadCard';
+import MatchModal from './MatchModal';
+import TripStatusTracker from './TripStatusTracker';
 
 /**
  * Reusable empty-state UI shown whenever no listings match the active filters.
@@ -203,48 +206,31 @@ export default function SearchFilterBar({
 }
 
 /**
- * Temporary browser preview/test view for validating SearchFilterBar, useListingFilter,
- * mockListings, and EmptyListingState across both Lorries and Loads.
+ * Browser preview/test view connecting SearchFilterBar, useListingFilter,
+ * FreightLorryCard, LoadCard, MediatorContext, and MatchModal.
  */
 export function SearchFilterPreview() {
-  const [datasetMode, setDatasetMode] = useState('lorries');
-  const activeDataset = datasetMode === 'lorries' ? mockLorries : mockLoads;
+  const { lorries, loads, bookings } = useMediator();
+  const [datasetMode, setDatasetMode] = useState('loads');
+  const [matchingLoad, setMatchingLoad] = useState(null);
+
+  const activeDataset = datasetMode === 'lorries' ? lorries : loads;
   const { filters, setFilter, resetFilters, filteredListings } =
     useListingFilter(activeDataset);
-
-  const statusStyles = {
-    Available: 'bg-green-100 text-[#16A34A]',
-    Requested: 'bg-orange-100 text-[#F97316]',
-    Matched: 'bg-sky-100 text-sky-800',
-    'In-Transit': 'bg-amber-100 text-amber-900',
-    Delivered: 'bg-slate-200 text-slate-700',
-  };
 
   return (
     <div className="space-y-6">
       <section className="bg-[#1E293B] text-white rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Load &amp; Lorry Search Preview
+            Load &amp; Lorry Search &amp; Mediator Matching
           </h1>
           <p className="mt-1.5 text-sm text-slate-300">
-            Test multi-criteria filtering across mock Lorries and Loads before Member 3 card integration.
+            Filter lorries or loads and click &ldquo;Match Lorry&rdquo; on any Requested load to assign a verified lorry.
           </p>
         </div>
 
         <div className="inline-flex bg-slate-800 border border-slate-700 rounded-xl p-1 self-start sm:self-center">
-          <button
-            type="button"
-            onClick={() => setDatasetMode('lorries')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
-              datasetMode === 'lorries'
-                ? 'bg-[#F97316] text-white'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <Truck className="w-4 h-4" />
-            <span>Lorries ({mockLorries.length})</span>
-          </button>
           <button
             type="button"
             onClick={() => setDatasetMode('loads')}
@@ -255,7 +241,19 @@ export function SearchFilterPreview() {
             }`}
           >
             <Package className="w-4 h-4" />
-            <span>Loads ({mockLoads.length})</span>
+            <span>Loads ({loads.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setDatasetMode('lorries')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+              datasetMode === 'lorries'
+                ? 'bg-[#F97316] text-white'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <Truck className="w-4 h-4" />
+            <span>Lorries ({lorries.length})</span>
           </button>
         </div>
       </section>
@@ -276,66 +274,60 @@ export function SearchFilterPreview() {
         />
       ) : (
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredListings.map((item) => {
-            const fareNet =
-              typeof item.fareEstimate === 'object' && item.fareEstimate !== null
-                ? item.fareEstimate.netPayable
-                : Number(item.fareEstimate || 0);
-
-            return (
-              <article
+          {filteredListings.map((item) =>
+            datasetMode === 'lorries' ? (
+              <FreightLorryCard
                 key={item.id}
-                className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold px-2.5 py-1 rounded-md bg-slate-100 text-[#1E293B]">
-                    {item.id} • {item.truckType}
-                  </span>
-                  <span
-                    className={`text-xs font-extrabold px-2.5 py-1 rounded-full ${
-                      statusStyles[item.status] || 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                </div>
-
-                <div>
-                  <div className="flex items-center gap-2 text-base font-extrabold text-[#1E293B]">
-                    <span>{item.routeFrom}</span>
-                    <ArrowRight className="w-4 h-4 text-[#F97316] shrink-0" />
-                    <span>{item.routeTo}</span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
-                    <span>{item.capacityTons} Tons</span>
-                    <span>•</span>
-                    <span>Avail: {item.availableDate}</span>
-                    {typeof item.verified === 'boolean' && (
-                      <>
-                        <span>•</span>
-                        <span
-                          className={`inline-flex items-center gap-1 font-bold ${
-                            item.verified ? 'text-[#16A34A]' : 'text-amber-700'
-                          }`}
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          {item.verified ? 'Verified' : 'Unverified'}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-500">Est. Net Fare</span>
-                  <span className="text-base font-extrabold text-[#1E293B]">
-                    {formatINR(fareNet)}
-                  </span>
-                </div>
-              </article>
-            );
-          })}
+                id={item.id}
+                truckType={item.truckType}
+                capacityTons={item.capacityTons}
+                routeFrom={item.routeFrom}
+                routeTo={item.routeTo}
+                availableDate={item.availableDate}
+                fareEstimate={item.fareEstimate}
+                status={item.status}
+                verified={item.verified}
+              />
+            ) : (
+              <LoadCard
+                key={item.id}
+                id={item.id}
+                truckType={item.truckType}
+                capacityTons={item.capacityTons}
+                routeFrom={item.routeFrom}
+                routeTo={item.routeTo}
+                availableDate={item.availableDate}
+                fareEstimate={item.fareEstimate}
+                status={item.status}
+                onMatchLorry={() => setMatchingLoad(item)}
+              />
+            )
+          )}
         </section>
+      )}
+
+      {/* Active Trip Bookings & Status Lifecycle */}
+      {bookings.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base sm:text-lg font-extrabold text-[#1E293B] flex items-center gap-2">
+              <Handshake className="w-5 h-5 text-[#16A34A]" />
+              <span>Active Trip Bookings ({bookings.length})</span>
+            </h2>
+          </div>
+          <div className="space-y-4">
+            {bookings.map((b) => (
+              <TripStatusTracker key={b.bookingRef} booking={b} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {matchingLoad && (
+        <MatchModal
+          load={matchingLoad}
+          onClose={() => setMatchingLoad(null)}
+        />
       )}
     </div>
   );
