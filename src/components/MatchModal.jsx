@@ -12,6 +12,7 @@ import {
 import { useMediator } from '../context/MediatorContext';
 import { calculateFreight } from '../utils/fareCalculator';
 import { formatINR } from '../utils/finance';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 
 export default function MatchModal({ load, onClose, onMatched }) {
   const { lorries, matchLorryToLoad } = useMediator();
@@ -50,6 +51,14 @@ export default function MatchModal({ load, onClose, onMatched }) {
       }),
     [distanceKm, load]
   );
+
+  useKeyboardShortcuts({
+    onEscape: () => {
+      if (load && onClose) {
+        onClose();
+      }
+    },
+  });
 
   if (!load) return null;
 

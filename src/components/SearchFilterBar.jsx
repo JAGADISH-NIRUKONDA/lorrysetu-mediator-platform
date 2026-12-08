@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Search,
   MapPin,
@@ -8,14 +8,17 @@ import {
   RotateCcw,
   Package,
   Handshake,
+  Eye,
 } from 'lucide-react';
 import { FREIGHT_TRUCK_TYPES } from '../utils/fareCalculator';
 import { formatINR } from '../utils/finance';
 import { useMediator } from '../context/MediatorContext';
 import { useListingFilter } from '../hooks/useListingFilter';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
+import BookingDetailDrawer from './BookingDetailDrawer';
 
 /**
  * Reusable empty-state UI shown whenever no listings match the active filters.
@@ -57,6 +60,19 @@ export default function SearchFilterBar({
   filteredCount,
   itemLabel = 'listings',
 }) {
+  const sourceCityInputRef = useRef(null);
+
+  useKeyboardShortcuts({
+    onFocusSearch: () => {
+      sourceCityInputRef.current?.focus();
+    },
+    onResetFilters: () => {
+      if (onResetFilters) {
+        onResetFilters();
+      }
+    },
+  });
+
   const hasActiveFilters =
     filters.routeFrom.trim() !== '' ||
     filters.routeTo.trim() !== '' ||
@@ -78,6 +94,7 @@ export default function SearchFilterBar({
           <div className="relative">
             <MapPin className="w-4 h-4 text-[#F97316] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={sourceCityInputRef}
               id="filter-route-from"
               type="text"
               value={filters.routeFrom}
@@ -200,6 +217,11 @@ export default function SearchFilterBar({
           <span>Reset Filters</span>
         </button>
       </div>
+
+      {/* Keyboard Shortcuts Hint */}
+      <p className="text-[11px] font-medium text-slate-400">
+        Shortcuts: / Search · Alt+R Reset · Esc Close
+      </p>
     </section>
   );
 }
@@ -212,6 +234,17 @@ export function SearchFilterPreview() {
   const { lorries, loads, bookings } = useMediator();
   const [datasetMode, setDatasetMode] = useState('loads');
   const [matchingLoad, setMatchingLoad] = useState(null);
+  const [selectedBookingRef, setSelectedBookingRef] = useState(null);
+
+  const selectedBooking = selectedBookingRef
+    ? bookings.find((b) => b.bookingRef === selectedBookingRef) || null
+    : null;
+  const selectedBookingLorry = selectedBooking
+    ? lorries.find((l) => l.id === selectedBooking.lorryId) || null
+    : null;
+  const selectedBookingLoad = selectedBooking
+    ? loads.find((l) => l.id === selectedBooking.loadId) || null
+    : null;
 
   const activeDataset = datasetMode === 'lorries' ? lorries : loads;
   const { filters, setFilter, resetFilters, filteredListings } =
@@ -335,6 +368,14 @@ export function SearchFilterPreview() {
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800">
                     {b.status}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBookingRef(b.bookingRef)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-[#F97316]" />
+                    <span>View Details</span>
+                  </button>
                 </div>
               </div>
             ))}
@@ -346,6 +387,15 @@ export function SearchFilterPreview() {
         <MatchModal
           load={matchingLoad}
           onClose={() => setMatchingLoad(null)}
+        />
+      )}
+
+      {selectedBooking && (
+        <BookingDetailDrawer
+          booking={selectedBooking}
+          lorry={selectedBookingLorry}
+          load={selectedBookingLoad}
+          onClose={() => setSelectedBookingRef(null)}
         />
       )}
     </div>
