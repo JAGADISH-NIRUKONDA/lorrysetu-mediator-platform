@@ -15,6 +15,7 @@ import ToastNotification from './components/ToastNotification';
 import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
 import { useAuth } from './context/AuthContext';
+import { getDashboardRole } from './utils/authValidation';
 import {
   INITIAL_TRUCKS,
   INITIAL_PENDING_INSPECTIONS,
@@ -36,14 +37,18 @@ function pickTruckImage(brand, bodyType) {
 }
 
 function defaultTabForRole(role) {
-  if (role === 'seller') return 'seller_listings';
-  if (role === 'mediator') return 'admin';
+  const dashboardRole = getDashboardRole(role);
+  if (dashboardRole === 'seller') return 'seller_listings';
+  if (dashboardRole === 'mediator') return 'admin';
   return 'dashboard';
 }
 
 export default function App() {
-  const { currentUser, logout } = useAuth();
+  const { currentUser, authToken, isAuthenticated, logout } = useAuth();
   const [lang, setLang] = useState('en');
+  const currentDashboardRole = currentUser
+    ? getDashboardRole(currentUser.role)
+    : 'buyer';
   const [activeTab, setActiveTab] = useState(() =>
     defaultTabForRole(currentUser?.role)
   );
@@ -255,13 +260,13 @@ export default function App() {
     );
   }, [negotiations, sellerPublishedTrucks, currentUser]);
 
-  if (!currentUser) {
+  if (!isAuthenticated || !currentUser || !authToken) {
     return <AuthPage lang={lang} onLangChange={setLang} />;
   }
 
   const activeNegCount = negotiations.filter((n) => n.status !== 'Deal Locked').length;
-  const isMediatorReadOnly = currentUser.role === 'mediator';
-  const isShipper = currentUser.role === 'buyer';
+  const isMediatorReadOnly = currentDashboardRole === 'mediator';
+  const isShipper = currentDashboardRole === 'buyer';
 
   if (isShipper) {
     return (
@@ -319,7 +324,7 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {/* Buyer Tabs */}
-        {currentUser.role === 'buyer' && activeTab === 'marketplace' && (
+        {currentDashboardRole === 'buyer' && activeTab === 'marketplace' && (
           <Marketplace
             trucks={trucks}
             lang={lang}
@@ -328,7 +333,7 @@ export default function App() {
           />
         )}
 
-        {currentUser.role === 'buyer' && activeTab === 'buyer_activity' && (
+        {currentDashboardRole === 'buyer' && activeTab === 'buyer_activity' && (
           <BuyerActivity
             lang={lang}
             offers={buyerOffers}
@@ -338,7 +343,7 @@ export default function App() {
         )}
 
         {/* Seller Tabs */}
-        {currentUser.role === 'seller' && activeTab === 'seller_listings' && (
+        {currentDashboardRole === 'seller' && activeTab === 'seller_listings' && (
           <SellerListings
             lang={lang}
             publishedTrucks={sellerPublishedTrucks}
@@ -348,7 +353,7 @@ export default function App() {
           />
         )}
 
-        {currentUser.role === 'seller' && activeTab === 'sell' && (
+        {currentDashboardRole === 'seller' && activeTab === 'sell' && (
           <SellerListingForm
             lang={lang}
             currentUser={currentUser}
@@ -358,7 +363,7 @@ export default function App() {
         )}
 
         {/* Mediator Admin Tabs */}
-        {currentUser.role === 'mediator' && activeTab === 'admin' && (
+        {currentDashboardRole === 'mediator' && activeTab === 'admin' && (
           <MediatorAdmin
             lang={lang}
             activeTrucksCount={trucks.length}
@@ -370,7 +375,7 @@ export default function App() {
           />
         )}
 
-        {currentUser.role === 'mediator' && activeTab === 'marketplace' && (
+        {currentDashboardRole === 'mediator' && activeTab === 'marketplace' && (
           <Marketplace
             trucks={trucks}
             lang={lang}

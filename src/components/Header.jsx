@@ -12,6 +12,7 @@ import {
   Search,
 } from 'lucide-react';
 import { LANGUAGES, t } from '../i18n/translations';
+import { getDashboardRole, getRoleDisplayLabel } from '../utils/authValidation';
 
 export default function Header({
   currentUser,
@@ -25,21 +26,24 @@ export default function Header({
   buyerActivityCount,
   sellerListingsCount,
 }) {
-  const role = currentUser?.role || 'buyer';
+  const role = getDashboardRole(currentUser?.role);
+  const roleDisplayLabel = currentUser?.role
+    ? getRoleDisplayLabel(currentUser.role)
+    : t(lang, 'roleBuyer');
 
   const roleMeta = {
     buyer: {
-      label: t(lang, 'roleBuyer'),
+      label: roleDisplayLabel,
       cls: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
       icon: ShoppingBag,
     },
     seller: {
-      label: t(lang, 'roleSeller'),
+      label: roleDisplayLabel,
       cls: 'bg-[#F97316]/25 text-orange-200 border-[#F97316]/50',
       icon: Tag,
     },
     mediator: {
-      label: t(lang, 'roleMediator'),
+      label: roleDisplayLabel,
       cls: 'bg-[#16A34A]/25 text-emerald-200 border-[#16A34A]/50',
       icon: ClipboardCheck,
     },
