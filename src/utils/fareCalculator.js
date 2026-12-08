@@ -118,7 +118,12 @@ export function calculateFreight({
     : 0;
   const netPayable = baseFreight + mediatorFee + fuelSurcharge;
 
-  if (!Number.isFinite(baseFreight) || !Number.isFinite(mediatorFee) || !Number.isFinite(netPayable)) {
+  if (
+    !Number.isFinite(baseFreight) ||
+    !Number.isFinite(mediatorFee) ||
+    !Number.isFinite(fuelSurcharge) ||
+    !Number.isFinite(netPayable)
+  ) {
     return {
       isValid: false,
       error: 'Calculated freight exceeds safe numeric limits.',
@@ -128,6 +133,7 @@ export function calculateFreight({
       baseFreight: 0,
       commissionRate: FREIGHT_COMMISSION_RATE,
       mediatorFee: 0,
+      fuelSurcharge: 0,
       netPayable: 0,
     };
   }
@@ -166,6 +172,7 @@ function toFiniteNumber(value, fallback = 0) {
  *   baseFreight: number,
  *   commissionRate: number,
  *   mediatorFee: number,
+ *   fuelSurcharge: number,
  *   netPayable: number,
  *   status: string,
  *   generatedAt: string
@@ -189,13 +196,18 @@ export function formatTripInvoice(booking = {}, lorry = {}, load = {}) {
   let baseFreight = 0;
   let commissionRate = FREIGHT_COMMISSION_RATE;
   let mediatorFee = 0;
+  let fuelSurcharge = 0;
   let netPayable = 0;
 
   if (rawFare && typeof rawFare === 'object') {
     baseFreight = toFiniteNumber(rawFare.baseFreight, 0);
     commissionRate = toFiniteNumber(rawFare.commissionRate, FREIGHT_COMMISSION_RATE);
     mediatorFee = toFiniteNumber(rawFare.mediatorFee, 0);
-    netPayable = toFiniteNumber(rawFare.netPayable, baseFreight + mediatorFee);
+    fuelSurcharge = toFiniteNumber(rawFare.fuelSurcharge, 0);
+    netPayable = toFiniteNumber(
+      rawFare.netPayable,
+      baseFreight + mediatorFee + fuelSurcharge
+    );
   } else if (typeof rawFare === 'number' && Number.isFinite(rawFare) && rawFare > 0) {
     netPayable = Math.round(rawFare);
     baseFreight = Math.round(netPayable / (1 + FREIGHT_COMMISSION_RATE));
@@ -220,6 +232,7 @@ export function formatTripInvoice(booking = {}, lorry = {}, load = {}) {
     baseFreight,
     commissionRate,
     mediatorFee,
+    fuelSurcharge,
     netPayable,
     status: safeBooking.status || safeLoad.status || safeLorry.status || 'Matched',
     generatedAt,

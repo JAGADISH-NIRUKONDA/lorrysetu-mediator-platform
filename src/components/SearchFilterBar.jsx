@@ -15,6 +15,7 @@ import { useListingFilter } from '../hooks/useListingFilter';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
+import ActivityFeedPanel from './ActivityFeedPanel';
 import BookingDetailDrawer from './BookingDetailDrawer';
 import MediatorStatsBar from './MediatorStatsBar';
 import TripStatusTracker from './TripStatusTracker';
@@ -354,6 +355,8 @@ export function SearchFilterPreview() {
           </div>
         </section>
       )}
+
+      <ActivityFeedPanel defaultOpen={false} />
 
       {matchingLoad && (
         <MatchModal

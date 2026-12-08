@@ -11,6 +11,7 @@ import SellerListingForm from './components/SellerListingForm';
 import MediatorAdmin from './components/MediatorAdmin';
 import FareCalculator from './components/FareCalculator';
 import { SearchFilterPreview } from './components/SearchFilterBar';
+import ToastNotification from './components/ToastNotification';
 import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
 import { useAuth } from './context/AuthContext';
@@ -428,6 +429,8 @@ export default function App() {
           onConfirmYardVisit={handleConfirmYardVisit}
         />
       )}
+      {/* Mediator Context Toast Notification */}
+      <ToastNotification />
     </div>
   );
 }
