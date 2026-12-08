@@ -259,7 +259,6 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
               </div>
             </div>
           </section>
-
           {/* Backhaul Return-Load Opportunities */}
           <BackhaulSuggestions booking={booking} lorry={lorry} />
         </div>
