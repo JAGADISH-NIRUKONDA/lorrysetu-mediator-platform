@@ -4,6 +4,7 @@
  */
 
 export const FREIGHT_COMMISSION_RATE = 0.08; // 8% transparent mediator commission
+export const FUEL_SURCHARGE_RATE = 0.05; // 5% optional diesel/highway fuel surcharge
 
 export const TRUCK_RATE_CONFIG = {
   'Open Body': {
@@ -43,6 +44,7 @@ function parsePositiveInput(value) {
  * @param {number|string} params.distanceKm - Trip distance in kilometers (> 0)
  * @param {number|string} params.weightTons - Load weight in metric tons (> 0)
  * @param {'Open Body'|'Container'|'Trailer'} params.truckType - Selected truck body category
+ * @param {boolean} [params.includeFuelSurcharge=false] - Whether to include 5% fuel surcharge
  * @returns {{
  *   isValid: boolean,
  *   error: string | null,
@@ -52,10 +54,16 @@ function parsePositiveInput(value) {
  *   baseFreight: number,
  *   commissionRate: number,
  *   mediatorFee: number,
+ *   fuelSurcharge: number,
  *   netPayable: number
  * }}
  */
-export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
+export function calculateFreight({
+  distanceKm,
+  weightTons,
+  truckType,
+  includeFuelSurcharge = false,
+} = {}) {
   const parsedDistance = parsePositiveInput(distanceKm);
   const parsedWeight = parsePositiveInput(weightTons);
   const rateConfig = TRUCK_RATE_CONFIG[truckType];
@@ -85,6 +93,7 @@ export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
       baseFreight: 0,
       commissionRate: FREIGHT_COMMISSION_RATE,
       mediatorFee: 0,
+      fuelSurcharge: 0,
       netPayable: 0,
     };
   }
@@ -92,7 +101,10 @@ export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
   const perKmTotal = rateConfig.ratePerKm + parsedWeight * rateConfig.ratePerTonKm;
   const baseFreight = Math.round(parsedDistance * perKmTotal);
   const mediatorFee = Math.round(baseFreight * FREIGHT_COMMISSION_RATE);
-  const netPayable = baseFreight + mediatorFee;
+  const fuelSurcharge = includeFuelSurcharge
+    ? Math.round(baseFreight * FUEL_SURCHARGE_RATE)
+    : 0;
+  const netPayable = baseFreight + mediatorFee + fuelSurcharge;
 
   return {
     isValid: true,
@@ -103,6 +115,7 @@ export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
     baseFreight,
     commissionRate: FREIGHT_COMMISSION_RATE,
     mediatorFee,
+    fuelSurcharge,
     netPayable,
   };
 }
