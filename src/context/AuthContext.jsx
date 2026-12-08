@@ -1,12 +1,17 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import {
+  fetchCurrentUser,
+  loginUser,
+  registerUser,
+} from '../services/authApi';
 import {
   getDashboardRole,
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authValidation';
 
-const CURRENT_USER_KEY = 'lorrysetu_current_user_v1';
-const AUTH_TOKEN_KEY = 'lorrysetu_auth_token_v1';
+export const CURRENT_USER_KEY = 'lorrysetu_current_user_v1';
+export const AUTH_TOKEN_KEY = 'lorrysetu_auth_token_v1';
 
 const env = import.meta.env || {};
 
@@ -43,24 +48,34 @@ export const DEMO_USERS = [
   },
 ];
 
-function loadStoredUser() {
+function sanitizeUserRecord(rawUser) {
+  if (!rawUser || typeof rawUser !== 'object') return null;
+  const { password: _pwd, passwordHash: _ph, password_hash: _phSnake, ...safe } = rawUser;
+  return {
+    ...safe,
+    dashboardRole: safe.dashboardRole || getDashboardRole(safe.role),
+  };
+}
+
+function loadStoredToken() {
   try {
-    const raw = localStorage.getItem(CURRENT_USER_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
-    return {
-      ...parsed,
-      dashboardRole: parsed.dashboardRole || getDashboardRole(parsed.role),
-    };
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    return token && token.trim() ? token.trim() : null;
   } catch {
     return null;
   }
 }
 
-function loadStoredToken() {
+function loadStoredUser() {
   try {
-    return localStorage.getItem(AUTH_TOKEN_KEY) || null;
+    // Only restore cached profile when an auth JWT is also present
+    if (!loadStoredToken()) {
+      localStorage.removeItem(CURRENT_USER_KEY);
+      return null;
+    }
+    const raw = localStorage.getItem(CURRENT_USER_KEY);
+    if (!raw) return null;
+    return sanitizeUserRecord(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -69,13 +84,16 @@ function loadStoredToken() {
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(loadStoredUser);
   const [authToken, setAuthToken] = useState(loadStoredToken);
-  const [authChecking, setAuthChecking] = useState(false);
+  const [currentUser, setCurrentUser] = useState(loadStoredUser);
+  const [authChecking, setAuthChecking] = useState(() => Boolean(loadStoredToken()));
+  const [sessionVerified, setSessionVerified] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState('');
+  const verifiedTokenRef = useRef(null);
 
   useEffect(() => {
     try {
-      if (currentUser) {
+      if (currentUser && authToken) {
         localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
       } else {
         localStorage.removeItem(CURRENT_USER_KEY);
@@ -83,7 +101,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Ignore storage quota errors
     }
-  }, [currentUser]);
+  }, [currentUser, authToken]);
 
   useEffect(() => {
     try {
@@ -97,35 +115,47 @@ export function AuthProvider({ children }) {
     }
   }, [authToken]);
 
-  // Verify existing session token against backend API on mount
+  // Verify existing JWT session restored from storage against backend API
   useEffect(() => {
-    if (!authToken || typeof fetch !== 'function') return undefined;
+    if (!authToken) {
+      verifiedTokenRef.current = null;
+      setSessionVerified(false);
+      setAuthChecking(false);
+      return undefined;
+    }
+    if (verifiedTokenRef.current === authToken) {
+      setSessionVerified(true);
+      setAuthChecking(false);
+      return undefined;
+    }
+    if (typeof fetch !== 'function') {
+      setSessionVerified(false);
+      setAuthChecking(false);
+      return undefined;
+    }
+
     let active = true;
     setAuthChecking(true);
 
-    fetch('/api/auth/me', {
-      headers: { Authorization: `Bearer ${authToken}` },
-    })
-      .then(async (res) => {
+    fetchCurrentUser(authToken)
+      .then((res) => {
         if (!active) return;
-        if (res.status === 401) {
-          setCurrentUser(null);
+        if (res.status === 401 || res.status === 403) {
+          verifiedTokenRef.current = null;
+          setSessionVerified(false);
           setAuthToken(null);
+          setCurrentUser(null);
+          setSessionNotice('Your session has expired or is invalid. Please sign in again.');
           return;
         }
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.user) {
-            setCurrentUser({
-              ...data.user,
-              dashboardRole:
-                data.user.dashboardRole || getDashboardRole(data.user.role),
-            });
-          }
+        if (res.ok && res.user) {
+          verifiedTokenRef.current = authToken;
+          setSessionVerified(true);
+          setSessionNotice('');
+          setCurrentUser(sanitizeUserRecord(res.user));
+          return;
         }
-      })
-      .catch(() => {
-        // Keep cached user if API server is temporarily unreachable
+        setSessionVerified(false);
       })
       .finally(() => {
         if (active) setAuthChecking(false);
@@ -136,52 +166,68 @@ export function AuthProvider({ children }) {
     };
   }, [authToken]);
 
-  const login = async ({ identifier, password }) => {
-    const validation = validateLoginInput({ identifier, password });
+  const login = async ({ identifier, email, password }) => {
+    const rawIdentifier = identifier ?? email ?? '';
+    const validation = validateLoginInput({ identifier: rawIdentifier, password });
     if (!validation.valid) {
       const firstError = Object.values(validation.errors)[0];
       return {
         ok: false,
+        status: 400,
         error: firstError,
         fieldErrors: validation.errors,
       };
     }
 
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password }),
-      });
-      const data = await res.json().catch(() => ({}));
+    const res = await loginUser({
+      identifier: validation.normalizedIdentifier,
+      password,
+    });
 
-      if (!res.ok || !data?.ok) {
-        return {
-          ok: false,
-          error: data?.error || 'Invalid email/mobile number or password.',
-          fieldErrors: data?.fieldErrors || {},
-        };
-      }
-
-      const safeUser = {
-        ...data.user,
-        dashboardRole:
-          data.user.dashboardRole || getDashboardRole(data.user.role),
-      };
-      setAuthToken(data.token || null);
-      setCurrentUser(safeUser);
-      return {
-        ok: true,
-        user: safeUser,
-        message: data.message || 'Signed in successfully.',
-      };
-    } catch {
+    if (!res.ok) {
       return {
         ok: false,
-        error: 'Unable to reach authentication server. Please try again.',
+        status: res.status,
+        error: res.error,
+        fieldErrors: res.fieldErrors || {},
+      };
+    }
+
+    const safeUser = sanitizeUserRecord(res.user);
+    if (!res.token || !safeUser) {
+      return {
+        ok: false,
+        status: 500,
+        error: 'Invalid authentication response from server.',
         fieldErrors: {},
       };
     }
+
+    verifiedTokenRef.current = res.token;
+    setSessionVerified(true);
+    setSessionNotice('');
+    setAuthChecking(false);
+    setAuthToken(res.token);
+    setCurrentUser(safeUser);
+    return {
+      ok: true,
+      status: res.status,
+      user: safeUser,
+      message: res.message || 'Signed in successfully.',
+    };
+  };
+
+  const loginDemo = async (role) => {
+    const demo = DEMO_USERS.find(
+      (u) => u.role === role || u.dashboardRole === role
+    );
+    if (!demo || !demo.email || !demo.password) {
+      return {
+        ok: false,
+        error: 'Demo credentials are not configured in environment variables.',
+      };
+    }
+    return login({ identifier: demo.email, password: demo.password });
   };
 
   const signup = async ({
@@ -204,79 +250,72 @@ export function AuthProvider({ children }) {
       const firstError = Object.values(validation.errors)[0];
       return {
         ok: false,
+        status: 400,
         error: firstError,
         fieldErrors: validation.errors,
       };
     }
 
-    try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: validation.normalized.fullName,
-          email: validation.normalized.email,
-          mobile: validation.normalized.mobile,
-          password,
-          confirmPassword,
-          role: validation.normalized.role,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
+    const res = await registerUser({
+      fullName: validation.normalized.fullName,
+      email: validation.normalized.email,
+      mobile: validation.normalized.mobile,
+      password,
+      confirmPassword,
+      role: validation.normalized.role,
+    });
 
-      if (!res.ok || !data?.ok) {
-        return {
-          ok: false,
-          error: data?.error || 'Registration failed. Please review your details.',
-          fieldErrors: data?.fieldErrors || {},
-        };
-      }
-
-      const safeUser = {
-        ...data.user,
-        dashboardRole:
-          data.user.dashboardRole || getDashboardRole(data.user.role),
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: res.error,
+        fieldErrors: res.fieldErrors || {},
       };
-      setAuthToken(data.token || null);
+    }
+
+    const safeUser = sanitizeUserRecord(res.user);
+    if (res.token && safeUser) {
+      verifiedTokenRef.current = res.token;
+      setSessionVerified(true);
+      setSessionNotice('');
+      setAuthChecking(false);
+      setAuthToken(res.token);
       setCurrentUser(safeUser);
-      return {
-        ok: true,
-        user: safeUser,
-        message: data.message || 'Registration successful!',
-      };
-    } catch {
-      return {
-        ok: false,
-        error: 'Unable to reach authentication server. Please try again.',
-        fieldErrors: {},
-      };
     }
-  };
 
-  const loginDemo = async (role) => {
-    const demo = DEMO_USERS.find(
-      (u) => u.role === role || u.dashboardRole === role
-    );
-    if (!demo || !demo.email || !demo.password) {
-      return {
-        ok: false,
-        error: 'Demo credentials are not configured in environment variables.',
-      };
-    }
-    return login({ identifier: demo.email, password: demo.password });
+    return {
+      ok: true,
+      status: res.status,
+      user: safeUser,
+      message: res.message || 'Registration successful!',
+    };
   };
 
   const logout = () => {
+    verifiedTokenRef.current = null;
+    setSessionVerified(false);
+    setSessionNotice('');
+    setAuthChecking(false);
     setAuthToken(null);
     setCurrentUser(null);
   };
 
+  const clearSessionNotice = () => setSessionNotice('');
+
+  const isAuthenticated = Boolean(
+    currentUser && authToken && sessionVerified && !authChecking
+  );
+
   return (
     <AuthContext.Provider
       value={{
-        currentUser,
-        authToken,
+        currentUser: isAuthenticated ? currentUser : null,
+        authToken: isAuthenticated ? authToken : null,
+        isAuthenticated,
         authChecking,
+        sessionNotice,
+        clearSessionNotice,
         demoUsers: DEMO_USERS,
         login,
         loginDemo,

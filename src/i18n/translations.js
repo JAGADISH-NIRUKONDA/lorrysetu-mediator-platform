@@ -193,6 +193,7 @@ export const translations = {
     roleTruckOwner: 'Truck Owner',
     roleDriver: 'Driver',
     roleTransportCompany: 'Transport Company',
+    authEmailPlaceholder: 'name@fleet.in',
 
     // Dynamic Role Dashboard Tabs & Views
     tabBrowseLorries: 'Browse Verified Lorries',
@@ -404,6 +405,7 @@ export const translations = {
     roleTruckOwner: 'ట్రక్ యజమాని',
     roleDriver: 'డ్రైవర్',
     roleTransportCompany: 'ట్రాన్స్‌పోర్ట్ కంపెనీ',
+    authEmailPlaceholder: 'name@fleet.in',
 
     // Dynamic Role Dashboard Tabs & Views
     tabBrowseLorries: 'వెరిఫైడ్ లారీలు చూడండి',
@@ -615,6 +617,7 @@ export const translations = {
     roleTruckOwner: 'ट्रक मालिक',
     roleDriver: 'ड्राइवर',
     roleTransportCompany: 'ट्रांसपोर्ट कंपनी',
+    authEmailPlaceholder: 'name@fleet.in',
 
     // Dynamic Role Dashboard Tabs & Views
     tabBrowseLorries: 'वेरिफाइड लॉरी देखें',

@@ -129,7 +129,7 @@ export function validateRegistrationInput(input = {}) {
 }
 
 export function validateLoginInput(input = {}) {
-  const rawIdentifier = String(input.identifier || '').trim();
+  const rawIdentifier = String(input.identifier ?? input.email ?? '').trim();
   const password = String(input.password || '');
   const errors = {};
 
@@ -157,7 +157,7 @@ export function validateLoginInput(input = {}) {
     errors.identifier = 'Enter a valid email address or mobile number.';
   }
 
-  if (!password) {
+  if (!password || !password.trim()) {
     errors.password = 'Password is required.';
   }
 

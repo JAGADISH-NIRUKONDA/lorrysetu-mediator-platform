@@ -10,6 +10,11 @@ import {
   normalizeRole,
 } from '../src/utils/authValidation.js';
 
+export const USER_STATUS = {
+  ACTIVE: 'active',
+  SUSPENDED: 'suspended',
+};
+
 export function toSafeUser(row) {
   if (!row) return null;
   return {
@@ -21,7 +26,46 @@ export function toSafeUser(row) {
     phone: row.mobile ? `+91 ${row.mobile}` : '',
     role: row.role,
     dashboardRole: row.dashboard_role || getDashboardRole(row.role),
+    status: row.status || USER_STATUS.ACTIVE,
     createdAt: row.created_at,
+    updatedAt: row.updated_at || row.created_at,
+  };
+}
+
+export function classifyDatabaseError(err) {
+  const msg = String(err?.message || '');
+  if (msg.includes('UNIQUE constraint failed')) {
+    if (msg.includes('users.email')) {
+      return {
+        status: 409,
+        error: 'An account with this email address is already registered.',
+        fieldErrors: { email: 'This email address is already registered.' },
+      };
+    }
+    if (msg.includes('users.mobile')) {
+      return {
+        status: 409,
+        error: 'An account with this mobile number is already registered.',
+        fieldErrors: { mobile: 'This mobile number is already registered.' },
+      };
+    }
+    return {
+      status: 409,
+      error: 'An account with this email or mobile number already exists.',
+      fieldErrors: {},
+    };
+  }
+  if (msg.includes('NOT NULL constraint failed') || msg.includes('CHECK constraint failed')) {
+    return {
+      status: 400,
+      error: 'Invalid or missing user profile fields.',
+      fieldErrors: {},
+    };
+  }
+  return {
+    status: 503,
+    error: 'Authentication database error. Please try again shortly.',
+    fieldErrors: {},
   };
 }
 
@@ -36,6 +80,7 @@ export function createDatabase(dbPath = 'server/data/lorrysetu.db') {
 
   if (dbPath !== ':memory:') {
     db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA synchronous = NORMAL;');
   }
   db.exec('PRAGMA foreign_keys = ON;');
 
@@ -49,10 +94,16 @@ export function createDatabase(dbPath = 'server/data/lorrysetu.db') {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL,
       dashboard_role TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  const columns = db.prepare('PRAGMA table_info(users)').all();
+  if (!columns.some((col) => col.name === 'status')) {
+    db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active';");
+  }
 
   return db;
 }
@@ -97,7 +148,16 @@ export function findUserByIdentifier(db, identifier) {
 
 export function createUser(
   db,
-  { id, fullName, username = null, email, mobile, passwordHash, role }
+  {
+    id,
+    fullName,
+    username = null,
+    email,
+    mobile,
+    passwordHash,
+    role,
+    status = USER_STATUS.ACTIVE,
+  }
 ) {
   const userId = id || `USR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
   const cleanRole = normalizeRole(role) || 'customer';
@@ -105,10 +165,11 @@ export function createUser(
   const cleanEmail = normalizeEmail(email);
   const { normalized: cleanMobile } = normalizeMobile(mobile);
   const cleanUsername = username ? String(username).trim().toLowerCase() : null;
+  const cleanStatus = status === USER_STATUS.SUSPENDED ? USER_STATUS.SUSPENDED : USER_STATUS.ACTIVE;
 
   db.prepare(
-    `INSERT INTO users (id, full_name, username, email, mobile, password_hash, role, dashboard_role)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO users (id, full_name, username, email, mobile, password_hash, role, dashboard_role, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     userId,
     String(fullName).trim(),
@@ -117,7 +178,8 @@ export function createUser(
     cleanMobile,
     passwordHash,
     cleanRole,
-    dashboardRole
+    dashboardRole,
+    cleanStatus
   );
 
   return findUserById(db, userId);

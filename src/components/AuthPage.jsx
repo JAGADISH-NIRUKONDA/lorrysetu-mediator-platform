@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Truck,
   ShieldCheck,
@@ -31,9 +31,25 @@ const ROLE_OPTIONS = [
   { id: 'transport_company', labelKey: 'roleTransportCompany', icon: Building2 },
 ];
 
-export default function AuthPage({ lang, onLangChange }) {
-  const { login, loginDemo, signup, demoUsers } = useAuth();
-  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+export default function AuthPage({
+  lang,
+  onLangChange,
+  initialMode = 'login',
+  onModeChange,
+}) {
+  const {
+    login,
+    loginDemo,
+    signup,
+    demoUsers,
+    sessionNotice,
+    clearSessionNotice,
+  } = useAuth();
+  const [mode, setMode] = useState(initialMode); // 'login' | 'signup'
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   // Login form state
   const [identifier, setIdentifier] = useState('');
@@ -55,12 +71,15 @@ export default function AuthPage({ lang, onLangChange }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const submitLockRef = useRef(false);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
     setErrorMessage('');
     setSuccessMessage('');
     setFieldErrors({});
+    if (clearSessionNotice) clearSessionNotice();
+    if (onModeChange) onModeChange(nextMode);
   };
 
   const clearFieldError = (field) => {
@@ -74,8 +93,11 @@ export default function AuthPage({ lang, onLangChange }) {
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) return;
+
     setErrorMessage('');
     setSuccessMessage('');
+    if (clearSessionNotice) clearSessionNotice();
 
     const validation = validateLoginInput({ identifier, password });
     if (!validation.valid) {
@@ -85,9 +107,13 @@ export default function AuthPage({ lang, onLangChange }) {
     }
 
     setFieldErrors({});
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
-      const res = await login({ identifier, password });
+      const res = await login({
+        identifier: validation.normalizedIdentifier,
+        password,
+      });
       if (!res.ok) {
         setFieldErrors(res.fieldErrors || {});
         setErrorMessage(res.error || t(lang, 'authInvalidCredentials'));
@@ -95,14 +121,18 @@ export default function AuthPage({ lang, onLangChange }) {
         setSuccessMessage(res.message || 'Signed in successfully.');
       }
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleSignupSubmit = async (e) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) return;
+
     setErrorMessage('');
     setSuccessMessage('');
+    if (clearSessionNotice) clearSessionNotice();
 
     const validation = validateRegistrationInput({
       fullName,
@@ -120,32 +150,41 @@ export default function AuthPage({ lang, onLangChange }) {
     }
 
     setFieldErrors({});
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
       const res = await signup({
-        fullName,
-        email,
-        mobile,
+        fullName: validation.normalized.fullName,
+        email: validation.normalized.email,
+        mobile: validation.normalized.mobile,
         password: signupPassword,
         confirmPassword,
-        role,
+        role: validation.normalized.role,
       });
 
       if (!res.ok) {
         setFieldErrors(res.fieldErrors || {});
         setErrorMessage(res.error || t(lang, 'authDuplicateUser'));
       } else {
-        setSuccessMessage(res.message || 'Registration successful! Welcome to LorrySetu.');
+        setSuccessMessage(
+          res.message || 'Registration successful! Welcome to LorrySetu.'
+        );
       }
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleDemoLogin = async (demoRole) => {
+    if (submitLockRef.current || isSubmitting) return;
+
     setErrorMessage('');
     setSuccessMessage('');
     setFieldErrors({});
+    if (clearSessionNotice) clearSessionNotice();
+
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
       const res = await loginDemo(demoRole);
@@ -155,6 +194,7 @@ export default function AuthPage({ lang, onLangChange }) {
         setSuccessMessage(res.message || 'Signed in successfully.');
       }
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -192,6 +232,8 @@ export default function AuthPage({ lang, onLangChange }) {
       };
     })
     .filter(Boolean);
+
+  const visibleError = errorMessage || sessionNotice;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
@@ -352,13 +394,13 @@ export default function AuthPage({ lang, onLangChange }) {
           </div>
 
           <div className="p-6 sm:p-7">
-            {errorMessage && (
+            {visibleError && (
               <div
                 role="alert"
                 className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-center gap-2"
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{errorMessage}</span>
+                <span>{visibleError}</span>
               </div>
             )}
 
@@ -390,8 +432,13 @@ export default function AuthPage({ lang, onLangChange }) {
                     onChange={(e) => {
                       setIdentifier(e.target.value);
                       clearFieldError('identifier');
+                      if (errorMessage) setErrorMessage('');
                     }}
                     placeholder="name@fleet.in or 9848012345"
+                    aria-invalid={Boolean(fieldErrors.identifier)}
+                    aria-describedby={
+                      fieldErrors.identifier ? 'login-identifier-error' : undefined
+                    }
                     className={`w-full px-4 py-3 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
                       fieldErrors.identifier
                         ? 'border-red-400 focus:border-red-500'
@@ -399,7 +446,10 @@ export default function AuthPage({ lang, onLangChange }) {
                     }`}
                   />
                   {fieldErrors.identifier && (
-                    <p className="mt-1 text-xs font-bold text-red-600">
+                    <p
+                      id="login-identifier-error"
+                      className="mt-1 text-xs font-bold text-red-600"
+                    >
                       {fieldErrors.identifier}
                     </p>
                   )}
@@ -422,8 +472,13 @@ export default function AuthPage({ lang, onLangChange }) {
                       onChange={(e) => {
                         setPassword(e.target.value);
                         clearFieldError('password');
+                        if (errorMessage) setErrorMessage('');
                       }}
                       placeholder="••••••••"
+                      aria-invalid={Boolean(fieldErrors.password)}
+                      aria-describedby={
+                        fieldErrors.password ? 'login-password-error' : undefined
+                      }
                       className={`w-full pl-4 pr-11 py-3 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
                         fieldErrors.password
                           ? 'border-red-400 focus:border-red-500'
@@ -435,8 +490,11 @@ export default function AuthPage({ lang, onLangChange }) {
                       onClick={() => setShowLoginPassword((v) => !v)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#1E293B] cursor-pointer"
                       aria-label={
-                        showLoginPassword ? 'Hide login password' : 'Show login password'
+                        showLoginPassword
+                          ? 'Hide login password'
+                          : 'Show login password'
                       }
+                      aria-pressed={showLoginPassword}
                     >
                       {showLoginPassword ? (
                         <EyeOff className="w-5 h-5" />
@@ -446,7 +504,10 @@ export default function AuthPage({ lang, onLangChange }) {
                     </button>
                   </div>
                   {fieldErrors.password && (
-                    <p className="mt-1 text-xs font-bold text-red-600">
+                    <p
+                      id="login-password-error"
+                      className="mt-1 text-xs font-bold text-red-600"
+                    >
                       {fieldErrors.password}
                     </p>
                   )}
@@ -455,6 +516,7 @@ export default function AuthPage({ lang, onLangChange }) {
                 <button
                   type="submit"
                   disabled={isSubmitting}
+                  aria-busy={isSubmitting}
                   className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-65 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-sm transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
                 >
                   {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -467,13 +529,13 @@ export default function AuthPage({ lang, onLangChange }) {
               <form onSubmit={handleSignupSubmit} noValidate className="space-y-4">
                 <div>
                   <label
-                    htmlFor="reg-fullname"
+                    htmlFor="signup-fullname"
                     className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                   >
                     {t(lang, 'authFullName')}
                   </label>
                   <input
-                    id="reg-fullname"
+                    id="signup-fullname"
                     type="text"
                     autoComplete="name"
                     disabled={isSubmitting}
@@ -499,13 +561,13 @@ export default function AuthPage({ lang, onLangChange }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label
-                      htmlFor="reg-email"
+                      htmlFor="signup-email"
                       className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                     >
                       {t(lang, 'authEmail')}
                     </label>
                     <input
-                      id="reg-email"
+                      id="signup-email"
                       type="email"
                       autoComplete="email"
                       disabled={isSubmitting}
@@ -530,13 +592,13 @@ export default function AuthPage({ lang, onLangChange }) {
 
                   <div>
                     <label
-                      htmlFor="reg-mobile"
+                      htmlFor="signup-mobile"
                       className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                     >
                       {t(lang, 'authMobile')}
                     </label>
                     <input
-                      id="reg-mobile"
+                      id="signup-mobile"
                       type="tel"
                       autoComplete="tel"
                       disabled={isSubmitting}
@@ -563,14 +625,14 @@ export default function AuthPage({ lang, onLangChange }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label
-                      htmlFor="reg-password"
+                      htmlFor="signup-password"
                       className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                     >
                       {t(lang, 'authPassword')}
                     </label>
                     <div className="relative">
                       <input
-                        id="reg-password"
+                        id="signup-password"
                         type={showSignupPassword ? 'text' : 'password'}
                         autoComplete="new-password"
                         disabled={isSubmitting}
@@ -579,7 +641,7 @@ export default function AuthPage({ lang, onLangChange }) {
                           setSignupPassword(e.target.value);
                           clearFieldError('password');
                         }}
-                        placeholder="Min 8 chars, letter & number"
+                        placeholder="Min 8 chars, letters & number"
                         className={`w-full pl-4 pr-11 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
                           fieldErrors.password
                             ? 'border-red-400 focus:border-red-500'
@@ -595,6 +657,7 @@ export default function AuthPage({ lang, onLangChange }) {
                             ? 'Hide registration password'
                             : 'Show registration password'
                         }
+                        aria-pressed={showSignupPassword}
                       >
                         {showSignupPassword ? (
                           <EyeOff className="w-5 h-5" />
@@ -612,14 +675,14 @@ export default function AuthPage({ lang, onLangChange }) {
 
                   <div>
                     <label
-                      htmlFor="reg-confirm-password"
+                      htmlFor="signup-confirm-password"
                       className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                     >
                       {t(lang, 'authConfirmPassword')}
                     </label>
                     <div className="relative">
                       <input
-                        id="reg-confirm-password"
+                        id="signup-confirm-password"
                         type={showConfirmPassword ? 'text' : 'password'}
                         autoComplete="new-password"
                         disabled={isSubmitting}
@@ -644,6 +707,7 @@ export default function AuthPage({ lang, onLangChange }) {
                             ? 'Hide confirm password'
                             : 'Show confirm password'
                         }
+                        aria-pressed={showConfirmPassword}
                       >
                         {showConfirmPassword ? (
                           <EyeOff className="w-5 h-5" />
@@ -711,6 +775,7 @@ export default function AuthPage({ lang, onLangChange }) {
                 <button
                   type="submit"
                   disabled={isSubmitting}
+                  aria-busy={isSubmitting}
                   className="w-full py-3.5 rounded-xl bg-[#16A34A] hover:bg-green-700 disabled:opacity-65 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-sm transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
                 >
                   {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}

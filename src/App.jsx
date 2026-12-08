@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Header from './components/Header';
 import AuthPage from './components/AuthPage';
+import ProtectedRoute from './components/ProtectedRoute';
 import Marketplace from './components/Marketplace';
 import BuyerActivity from './components/BuyerActivity';
 import SellerListings from './components/SellerListings';
@@ -16,6 +17,16 @@ import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
 import { useAuth } from './context/AuthContext';
 import { getDashboardRole } from './utils/authValidation';
+import {
+  defaultPathForRole,
+  defaultTabForRole,
+  isRoleAllowedForPath,
+  normalizePathname,
+  pathForTab,
+  readRedirectParam,
+  resolveRoute,
+  sanitizeRedirectPath,
+} from './utils/protectedRoutes';
 import {
   INITIAL_TRUCKS,
   INITIAL_PENDING_INSPECTIONS,
@@ -36,22 +47,64 @@ function pickTruckImage(brand, bodyType) {
   return '/trucks/ashok-leyland-4825.jpg';
 }
 
-function defaultTabForRole(role) {
-  const dashboardRole = getDashboardRole(role);
-  if (dashboardRole === 'seller') return 'seller_listings';
-  if (dashboardRole === 'mediator') return 'admin';
-  return 'dashboard';
-}
-
 export default function App() {
-  const { currentUser, logout } = useAuth();
+  const { currentUser, authToken, authChecking, isAuthenticated, logout } = useAuth();
   const [lang, setLang] = useState('en');
+  const [currentPath, setCurrentPath] = useState(() =>
+    typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/'
+  );
+  const [pendingRedirect, setPendingRedirect] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    return (
+      sanitizeRedirectPath(window.location.pathname) ||
+      readRedirectParam(window.location.search)
+    );
+  });
+
   const currentDashboardRole = currentUser
     ? currentUser.dashboardRole || getDashboardRole(currentUser.role)
     : 'buyer';
-  const [activeTab, setActiveTab] = useState(() =>
-    defaultTabForRole(currentUser?.role)
-  );
+  const [activeTab, setActiveTab] = useState(() => {
+    const initialRoute =
+      typeof window !== 'undefined' ? resolveRoute(window.location.pathname) : null;
+    if (initialRoute?.type === 'protected' && initialRoute.tab) {
+      return initialRoute.tab;
+    }
+    return defaultTabForRole(currentUser?.role);
+  });
+
+  const navigateTo = useCallback((nextPath, { replace = false, search = '' } = {}) => {
+    const clean = normalizePathname(nextPath);
+    if (typeof window !== 'undefined' && window.history) {
+      const targetUrl = `${clean}${search}`;
+      if (
+        window.location.pathname !== clean ||
+        window.location.search !== search
+      ) {
+        if (replace) {
+          window.history.replaceState(null, '', targetUrl);
+        } else {
+          window.history.pushState(null, '', targetUrl);
+        }
+      }
+    }
+    setCurrentPath(clean);
+  }, []);
+
+  // Sync browser back/forward history navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handlePopState = () => {
+      const clean = normalizePathname(window.location.pathname);
+      setCurrentPath(clean);
+      const nextRoute = resolveRoute(clean);
+      if (nextRoute.type === 'protected' && nextRoute.tab) {
+        setActiveTab(nextRoute.tab);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const [trucks, setTrucks] = useState(INITIAL_TRUCKS);
   const [pendingInspections, setPendingInspections] = useState(
@@ -66,13 +119,70 @@ export default function App() {
   const [yardTruck, setYardTruck] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
-  // Reset active tab and close modals whenever logged-in user changes
+  // Handle authenticated post-login / session-restore destination & logout cleanup
   useEffect(() => {
-    setActiveTab(defaultTabForRole(currentUser?.role));
     setDetailTruck(null);
     setOfferTruck(null);
     setYardTruck(null);
-  }, [currentUser?.id, currentUser?.role]);
+
+    if (authChecking) return;
+
+    if (!isAuthenticated || !currentUser || !authToken) {
+      return;
+    }
+
+    const activeRoute = resolveRoute(currentPath);
+    if (activeRoute.type === 'not_found') {
+      return;
+    }
+
+    const fromPending =
+      pendingRedirect && isRoleAllowedForPath(pendingRedirect, currentUser.role)
+        ? pendingRedirect
+        : null;
+    const fromCurrent =
+      activeRoute.type === 'protected' &&
+      isRoleAllowedForPath(currentPath, currentUser.role)
+        ? currentPath
+        : null;
+
+    const targetPath = fromPending || fromCurrent || defaultPathForRole(currentUser.role);
+    const targetRoute = resolveRoute(targetPath);
+
+    setActiveTab(targetRoute.tab || defaultTabForRole(currentUser.role));
+    if (pendingRedirect) {
+      setPendingRedirect(null);
+    }
+
+    if (
+      currentPath !== targetPath ||
+      (typeof window !== 'undefined' && window.location.search)
+    ) {
+      navigateTo(targetPath, { replace: true });
+    }
+  }, [
+    authChecking,
+    isAuthenticated,
+    currentUser?.id,
+    currentUser?.role,
+    authToken,
+    currentPath,
+    pendingRedirect,
+    navigateTo,
+  ]);
+
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    if (isAuthenticated && currentUser) {
+      navigateTo(pathForTab(nextTab, currentUser.role));
+    }
+  };
+
+  const handleLogout = () => {
+    setPendingRedirect(null);
+    logout();
+    navigateTo('/login', { replace: true });
+  };
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -260,50 +370,121 @@ export default function App() {
     );
   }, [negotiations, sellerPublishedTrucks, currentUser]);
 
-  if (!currentUser) {
-    return <AuthPage lang={lang} onLangChange={setLang} />;
+  const resolvedRoute = resolveRoute(currentPath);
+  const authRedirectSearch = pendingRedirect
+    ? `?redirect=${encodeURIComponent(pendingRedirect)}`
+    : '';
+
+  const renderAuthPage = () => (
+    <AuthPage
+      lang={lang}
+      onLangChange={setLang}
+      initialMode={resolvedRoute.page === 'register' ? 'signup' : 'login'}
+      onModeChange={(nextMode) =>
+        navigateTo(nextMode === 'signup' ? '/register' : '/login', {
+          replace: true,
+          search: authRedirectSearch,
+        })
+      }
+    />
+  );
+
+  // Unknown routes render clean 404 without causing redirect loops
+  if (resolvedRoute.type === 'not_found' && !authChecking) {
+    const returnPath =
+      isAuthenticated && currentUser
+        ? defaultPathForRole(currentUser.role)
+        : '/login';
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 text-center space-y-4">
+          <div className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-[#F97316] text-xs font-extrabold uppercase tracking-wider">
+            404 Not Found
+          </div>
+          <h1 className="text-2xl font-extrabold text-[#1E293B]">
+            Page Not Found
+          </h1>
+          <p className="text-sm font-medium text-slate-500">
+            The requested route <code className="text-[#1E293B] font-bold">{resolvedRoute.path}</code> does not exist.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigateTo(returnPath, { replace: true })}
+            className="w-full py-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-extrabold text-sm transition-colors cursor-pointer"
+          >
+            {isAuthenticated ? 'Return to Dashboard' : 'Go to Login'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Show verification loader while restoring session on protected or root routes
+  if (authChecking && (resolvedRoute.type !== 'public' || currentPath === '/')) {
+    return <ProtectedRoute requestedPath={currentPath} />;
+  }
+
+  // Public landing/login/registration pages when unauthenticated
+  if (!isAuthenticated || !currentUser || !authToken) {
+    if (resolvedRoute.type === 'public') {
+      return renderAuthPage();
+    }
+
+    return (
+      <ProtectedRoute
+        allowedRoles={resolvedRoute.allowedRoles}
+        requestedPath={currentPath}
+        onRedirectToLogin={(dest) => {
+          const safeDest = sanitizeRedirectPath(dest);
+          if (safeDest) {
+            setPendingRedirect(safeDest);
+          }
+          navigateTo('/login', {
+            replace: true,
+            search: safeDest ? `?redirect=${encodeURIComponent(safeDest)}` : '',
+          });
+        }}
+        fallback={renderAuthPage()}
+      />
+    );
   }
 
   const activeNegCount = negotiations.filter((n) => n.status !== 'Deal Locked').length;
   const isMediatorReadOnly = currentDashboardRole === 'mediator';
   const isShipper = currentDashboardRole === 'buyer';
 
-  if (isShipper) {
-    return (
-      <>
-        <ShipperLayout
+  const protectedContent = isShipper ? (
+    <>
+      <ShipperLayout
+        activeNav={activeTab}
+        onNavChange={handleTabChange}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+        lang={lang}
+        onLangChange={setLang}
+      >
+        <ShipperDashboardView
           activeNav={activeTab}
-          onNavChange={setActiveTab}
+          onNavChange={handleTabChange}
           currentUser={currentUser}
-          onLogout={logout}
-          lang={lang}
-          onLangChange={setLang}
-        >
-          <ShipperDashboardView
-            activeNav={activeTab}
-            onNavChange={setActiveTab}
-            currentUser={currentUser}
-            offersCount={buyerOffers.length}
-            visitsCount={buyerVisits.length}
-          />
-        </ShipperLayout>
+          offersCount={buyerOffers.length}
+          visitsCount={buyerVisits.length}
+        />
+      </ShipperLayout>
 
-        {toastMessage && (
-          <div className="fixed top-20 right-4 z-50 max-w-sm bg-[#1E293B] text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-[#16A34A] text-sm font-bold">
-            {toastMessage}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  return (
+      {toastMessage && (
+        <div className="fixed top-20 right-4 z-50 max-w-sm bg-[#1E293B] text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-[#16A34A] text-sm font-bold">
+          {toastMessage}
+        </div>
+      )}
+    </>
+  ) : (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#1E293B]">
       <Header
         currentUser={currentUser}
-        onLogout={logout}
+        onLogout={handleLogout}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         lang={lang}
         onLangChange={setLang}
         pendingCount={pendingInspections.length}
@@ -338,7 +519,7 @@ export default function App() {
             lang={lang}
             offers={buyerOffers}
             yardVisits={buyerVisits}
-            onBrowseMarketplace={() => setActiveTab('marketplace')}
+            onBrowseMarketplace={() => handleTabChange('marketplace')}
           />
         )}
 
@@ -349,7 +530,7 @@ export default function App() {
             publishedTrucks={sellerPublishedTrucks}
             pendingTrucks={sellerPendingTrucks}
             receivedOffers={sellerReceivedOffers}
-            onAddNewLorry={() => setActiveTab('sell')}
+            onAddNewLorry={() => handleTabChange('sell')}
           />
         )}
 
@@ -358,7 +539,7 @@ export default function App() {
             lang={lang}
             currentUser={currentUser}
             onSubmitPendingLorry={handleSubmitPendingLorry}
-            onViewMyListings={() => setActiveTab('seller_listings')}
+            onViewMyListings={() => handleTabChange('seller_listings')}
           />
         )}
 
@@ -437,5 +618,20 @@ export default function App() {
       {/* Mediator Context Toast Notification */}
       <ToastNotification />
     </div>
+  );
+
+  return (
+    <ProtectedRoute
+      allowedRoles={resolvedRoute.allowedRoles}
+      requestedPath={currentPath}
+      onNavigateFallback={() => {
+        const fallbackPath = defaultPathForRole(currentUser.role);
+        setActiveTab(defaultTabForRole(currentUser.role));
+        navigateTo(fallbackPath, { replace: true });
+      }}
+      fallback={renderAuthPage()}
+    >
+      {protectedContent}
+    </ProtectedRoute>
   );
 }
