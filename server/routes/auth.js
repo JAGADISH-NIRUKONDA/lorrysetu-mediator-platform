@@ -1,0 +1,167 @@
+import express from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import {
+  createUser,
+  findUserByEmail,
+  findUserById,
+  findUserByIdentifier,
+  findUserByMobile,
+  toSafeUser,
+} from '../db.js';
+import {
+  validateLoginInput,
+  validateRegistrationInput,
+} from '../../src/utils/authValidation.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
+
+const BCRYPT_ROUNDS = 10;
+
+function signAuthToken(user, jwtSecret) {
+  return jwt.sign(
+    {
+      sub: user.id,
+      role: user.role,
+      dashboardRole: user.dashboard_role,
+    },
+    jwtSecret,
+    { expiresIn: '24h' }
+  );
+}
+
+export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
+  const router = express.Router();
+  const limit = rateLimiter || ((_req, _res, next) => next());
+
+  router.get('/health', (_req, res) => {
+    res.json({ ok: true, service: 'lorrysetu-auth' });
+  });
+
+  router.post('/register', limit, async (req, res) => {
+    try {
+      const validation = validateRegistrationInput(req.body || {});
+      if (!validation.valid) {
+        const firstError = Object.values(validation.errors)[0];
+        return res.status(400).json({
+          ok: false,
+          error: firstError || 'Please fix the highlighted fields.',
+          fieldErrors: validation.errors,
+        });
+      }
+
+      const { fullName, email, mobile, role } = validation.normalized;
+      const password = String(req.body.password || '');
+
+      const existingEmail = findUserByEmail(db, email);
+      if (existingEmail) {
+        return res.status(409).json({
+          ok: false,
+          error: 'An account with this email address is already registered.',
+          fieldErrors: {
+            email: 'This email address is already registered.',
+          },
+        });
+      }
+
+      const existingMobile = findUserByMobile(db, mobile);
+      if (existingMobile) {
+        return res.status(409).json({
+          ok: false,
+          error: 'An account with this mobile number is already registered.',
+          fieldErrors: {
+            mobile: 'This mobile number is already registered.',
+          },
+        });
+      }
+
+      const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      const created = createUser(db, {
+        fullName,
+        email,
+        mobile,
+        passwordHash,
+        role,
+      });
+
+      const token = signAuthToken(created, jwtSecret);
+      return res.status(201).json({
+        ok: true,
+        message: 'Registration successful! Welcome to LorrySetu.',
+        token,
+        user: toSafeUser(created),
+      });
+    } catch (err) {
+      if (String(err?.message || '').includes('UNIQUE constraint failed')) {
+        return res.status(409).json({
+          ok: false,
+          error: 'An account with this email or mobile number already exists.',
+        });
+      }
+      return res.status(500).json({
+        ok: false,
+        error: 'Unable to complete registration right now. Please try again.',
+      });
+    }
+  });
+
+  router.post('/login', limit, async (req, res) => {
+    try {
+      const validation = validateLoginInput(req.body || {});
+      if (!validation.valid) {
+        const firstError = Object.values(validation.errors)[0];
+        return res.status(400).json({
+          ok: false,
+          error: firstError || 'Please enter your email/mobile and password.',
+          fieldErrors: validation.errors,
+        });
+      }
+
+      const { identifier, password } = req.body;
+      const user = findUserByIdentifier(db, identifier);
+
+      if (!user) {
+        return res.status(401).json({
+          ok: false,
+          error: 'Invalid email/mobile number or password.',
+        });
+      }
+
+      const matches = await bcrypt.compare(String(password), user.password_hash);
+      if (!matches) {
+        return res.status(401).json({
+          ok: false,
+          error: 'Invalid email/mobile number or password.',
+        });
+      }
+
+      const token = signAuthToken(user, jwtSecret);
+      return res.status(200).json({
+        ok: true,
+        message: 'Signed in successfully.',
+        token,
+        user: toSafeUser(user),
+      });
+    } catch {
+      return res.status(500).json({
+        ok: false,
+        error: 'Unable to sign in right now. Please try again.',
+      });
+    }
+  });
+
+  router.get('/me', requireAuth(jwtSecret), (req, res) => {
+    const user = findUserById(db, req.auth?.sub);
+    if (!user) {
+      return res.status(401).json({
+        ok: false,
+        error: 'User account not found.',
+      });
+    }
+    return res.status(200).json({
+      ok: true,
+      user: toSafeUser(user),
+    });
+  });
+
+  return router;
+}

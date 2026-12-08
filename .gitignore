@@ -12,6 +12,10 @@ build/
 .cache/
 *.local
 
+# SQLite Database Files
+server/data/*.db
+server/data/*.db-*
+
 # Environment & Secret Files
 .env
 .env.local
