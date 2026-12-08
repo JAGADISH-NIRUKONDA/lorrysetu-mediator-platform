@@ -5,6 +5,8 @@
 
 export const FREIGHT_COMMISSION_RATE = 0.08; // 8% transparent mediator commission
 export const FUEL_SURCHARGE_RATE = 0.05; // 5% optional diesel/highway fuel surcharge
+export const MAX_DISTANCE_KM = 20000;
+export const MAX_WEIGHT_TONS = 200;
 
 export const TRUCK_RATE_CONFIG = {
   'Open Body': {
@@ -68,17 +70,27 @@ export function calculateFreight({
   const parsedWeight = parsePositiveInput(weightTons);
   const rateConfig = TRUCK_RATE_CONFIG[truckType];
 
-  const invalidDistance = Number.isNaN(parsedDistance) || parsedDistance <= 0;
-  const invalidWeight = Number.isNaN(parsedWeight) || parsedWeight <= 0;
+  const invalidDistance =
+    Number.isNaN(parsedDistance) ||
+    parsedDistance <= 0 ||
+    parsedDistance > MAX_DISTANCE_KM;
+  const invalidWeight =
+    Number.isNaN(parsedWeight) ||
+    parsedWeight <= 0 ||
+    parsedWeight > MAX_WEIGHT_TONS;
   const invalidTruckType = !rateConfig;
 
   if (invalidDistance || invalidWeight || invalidTruckType) {
     const errors = [];
-    if (invalidDistance) {
+    if (Number.isNaN(parsedDistance) || parsedDistance <= 0) {
       errors.push('Distance must be greater than 0 km.');
+    } else if (parsedDistance > MAX_DISTANCE_KM) {
+      errors.push(`Distance cannot exceed ${MAX_DISTANCE_KM.toLocaleString('en-IN')} km.`);
     }
-    if (invalidWeight) {
+    if (Number.isNaN(parsedWeight) || parsedWeight <= 0) {
       errors.push('Load weight must be greater than 0 tons.');
+    } else if (parsedWeight > MAX_WEIGHT_TONS) {
+      errors.push(`Load weight cannot exceed ${MAX_WEIGHT_TONS} tons.`);
     }
     if (invalidTruckType) {
       errors.push('Please select a valid truck type (Open Body, Container, or Trailer).');
@@ -87,8 +99,8 @@ export function calculateFreight({
     return {
       isValid: false,
       error: errors.join(' '),
-      distanceKm: Number.isNaN(parsedDistance) ? 0 : parsedDistance,
-      weightTons: Number.isNaN(parsedWeight) ? 0 : parsedWeight,
+      distanceKm: 0,
+      weightTons: 0,
       truckType: rateConfig ? truckType : '',
       baseFreight: 0,
       commissionRate: FREIGHT_COMMISSION_RATE,
@@ -106,6 +118,20 @@ export function calculateFreight({
     : 0;
   const netPayable = baseFreight + mediatorFee + fuelSurcharge;
 
+  if (!Number.isFinite(baseFreight) || !Number.isFinite(mediatorFee) || !Number.isFinite(netPayable)) {
+    return {
+      isValid: false,
+      error: 'Calculated freight exceeds safe numeric limits.',
+      distanceKm: 0,
+      weightTons: 0,
+      truckType,
+      baseFreight: 0,
+      commissionRate: FREIGHT_COMMISSION_RATE,
+      mediatorFee: 0,
+      netPayable: 0,
+    };
+  }
+
   return {
     isValid: true,
     error: null,
@@ -117,5 +143,85 @@ export function calculateFreight({
     mediatorFee,
     fuelSurcharge,
     netPayable,
+  };
+}
+
+function toFiniteNumber(value, fallback = 0) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+/**
+ * Formats a clean, display-ready trip invoice object for Member 3's Trip Invoice/Receipt template.
+ *
+ * @param {Object} [booking]
+ * @param {Object} [lorry]
+ * @param {Object} [load]
+ * @returns {{
+ *   bookingRef: string,
+ *   routeFrom: string,
+ *   routeTo: string,
+ *   truckType: string,
+ *   capacityTons: number,
+ *   baseFreight: number,
+ *   commissionRate: number,
+ *   mediatorFee: number,
+ *   netPayable: number,
+ *   status: string,
+ *   generatedAt: string
+ * }}
+ */
+export function formatTripInvoice(booking = {}, lorry = {}, load = {}) {
+  const safeBooking = booking || {};
+  const safeLorry = lorry || {};
+  const safeLoad = load || {};
+
+  const truckType =
+    safeBooking.truckType || safeLoad.truckType || safeLorry.truckType || 'N/A';
+  const capacityTons = toFiniteNumber(
+    safeBooking.capacityTons ?? safeLoad.capacityTons ?? safeLorry.capacityTons,
+    0
+  );
+
+  const rawFare =
+    safeBooking.fareEstimate ?? safeLoad.fareEstimate ?? safeLorry.fareEstimate;
+
+  let baseFreight = 0;
+  let commissionRate = FREIGHT_COMMISSION_RATE;
+  let mediatorFee = 0;
+  let netPayable = 0;
+
+  if (rawFare && typeof rawFare === 'object') {
+    baseFreight = toFiniteNumber(rawFare.baseFreight, 0);
+    commissionRate = toFiniteNumber(rawFare.commissionRate, FREIGHT_COMMISSION_RATE);
+    mediatorFee = toFiniteNumber(rawFare.mediatorFee, 0);
+    netPayable = toFiniteNumber(rawFare.netPayable, baseFreight + mediatorFee);
+  } else if (typeof rawFare === 'number' && Number.isFinite(rawFare) && rawFare > 0) {
+    netPayable = Math.round(rawFare);
+    baseFreight = Math.round(netPayable / (1 + FREIGHT_COMMISSION_RATE));
+    mediatorFee = netPayable - baseFreight;
+  }
+
+  const generatedAt = new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date());
+
+  return {
+    bookingRef: safeBooking.bookingRef || 'N/A',
+    routeFrom:
+      safeBooking.routeFrom || safeLoad.routeFrom || safeLorry.routeFrom || 'N/A',
+    routeTo: safeBooking.routeTo || safeLoad.routeTo || safeLorry.routeTo || 'N/A',
+    truckType,
+    capacityTons,
+    baseFreight,
+    commissionRate,
+    mediatorFee,
+    netPayable,
+    status: safeBooking.status || safeLoad.status || safeLorry.status || 'Matched',
+    generatedAt,
   };
 }
