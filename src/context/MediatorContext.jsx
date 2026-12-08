@@ -4,6 +4,18 @@ import { calculateFreight } from '../utils/fareCalculator';
 
 const MediatorContext = createContext(null);
 
+export const TRIP_STATUS_ORDER = ['Requested', 'Matched', 'In-Transit', 'Delivered'];
+
+export const NEXT_TRIP_STATUS = {
+  Requested: 'Matched',
+  Matched: 'In-Transit',
+  'In-Transit': 'Delivered',
+};
+
+export function getNextTripStatus(currentStatus) {
+  return NEXT_TRIP_STATUS[currentStatus] || null;
+}
+
 function formatDateYYYYMMDD(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -93,19 +105,90 @@ export function MediatorProvider({ children }) {
       ],
     };
 
-    setState((prev) => ({
-      lorries: prev.lorries.map((item) =>
+    const nextState = {
+      lorries: current.lorries.map((item) =>
         item.id === lorry.id ? { ...item, status: 'Matched' } : item
       ),
-      loads: prev.loads.map((item) =>
+      loads: current.loads.map((item) =>
         item.id === load.id
           ? { ...item, status: 'Matched', fareEstimate }
           : item
       ),
-      bookings: [newBooking, ...prev.bookings],
-    }));
+      bookings: [newBooking, ...current.bookings],
+    };
+
+    stateRef.current = nextState;
+    setState(nextState);
 
     return { ok: true, booking: newBooking };
+  }, []);
+
+  /**
+   * Advances a booking through the strict forward-only trip lifecycle:
+   * Requested -> Matched -> In-Transit -> Delivered
+   * Rejects any attempt to skip stages, move backward, or advance past Delivered.
+   */
+  const advanceTripStatus = useCallback((bookingRef, targetStatus) => {
+    const current = stateRef.current;
+    const booking = current.bookings.find((b) => b.bookingRef === bookingRef);
+
+    if (!booking) {
+      return { ok: false, error: `Booking ${bookingRef} was not found.` };
+    }
+
+    if (booking.status === 'Delivered') {
+      return {
+        ok: false,
+        error: `Booking ${bookingRef} is already Delivered and cannot advance further.`,
+      };
+    }
+
+    const nextStatus = getNextTripStatus(booking.status);
+    if (!nextStatus) {
+      return {
+        ok: false,
+        error: `Invalid current status "${booking.status}" for booking ${bookingRef}.`,
+      };
+    }
+
+    if (targetStatus !== undefined && targetStatus !== nextStatus) {
+      return {
+        ok: false,
+        error: `Invalid transition from "${booking.status}" to "${targetStatus}". Next valid stage is "${nextStatus}".`,
+      };
+    }
+
+    const timestamp = new Date().toISOString();
+    const updatedBooking = {
+      ...booking,
+      status: nextStatus,
+      statusLogs: [
+        ...(Array.isArray(booking.statusLogs) ? booking.statusLogs : []),
+        { status: nextStatus, timestamp },
+      ],
+    };
+
+    const nextState = {
+      lorries: current.lorries.map((item) =>
+        item.id === booking.lorryId ? { ...item, status: nextStatus } : item
+      ),
+      loads: current.loads.map((item) =>
+        item.id === booking.loadId ? { ...item, status: nextStatus } : item
+      ),
+      bookings: current.bookings.map((item) =>
+        item.bookingRef === bookingRef ? updatedBooking : item
+      ),
+    };
+
+    stateRef.current = nextState;
+    setState(nextState);
+
+    return {
+      ok: true,
+      booking: updatedBooking,
+      previousStatus: booking.status,
+      nextStatus,
+    };
   }, []);
 
   return (
@@ -115,6 +198,7 @@ export function MediatorProvider({ children }) {
         loads: state.loads,
         bookings: state.bookings,
         matchLorryToLoad,
+        advanceTripStatus,
       }}
     >
       {children}
