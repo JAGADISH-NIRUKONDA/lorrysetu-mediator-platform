@@ -15,6 +15,7 @@ import { useListingFilter } from '../hooks/useListingFilter';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
+import MediatorStatsBar from './MediatorStatsBar';
 import TripStatusTracker from './TripStatusTracker';
 
 /**
@@ -270,6 +271,8 @@ export function SearchFilterPreview() {
           </button>
         </div>
       </section>
+
+      <MediatorStatsBar />
 
       <SearchFilterBar
         filters={filters}
