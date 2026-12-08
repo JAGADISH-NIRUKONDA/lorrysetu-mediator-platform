@@ -96,7 +96,7 @@ export const mockLoads = [
     routeTo: 'Hyderabad',
     availableDate: '2026-12-09',
     fareEstimate: calculateFreight({ distanceKm: 275, weightTons: 15, truckType: 'Open Body' }),
-    status: 'Available',
+    status: 'Requested',
   },
   {
     id: 'LOD-202',
@@ -106,7 +106,7 @@ export const mockLoads = [
     routeTo: 'Bengaluru',
     availableDate: '2026-12-10',
     fareEstimate: calculateFreight({ distanceKm: 570, weightTons: 18, truckType: 'Container' }),
-    status: 'Available',
+    status: 'Requested',
   },
   {
     id: 'LOD-203',
