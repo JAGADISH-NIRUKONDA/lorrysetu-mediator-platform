@@ -5,6 +5,8 @@
 
 export const FREIGHT_COMMISSION_RATE = 0.08; // 8% transparent mediator commission
 export const FUEL_SURCHARGE_RATE = 0.05; // 5% optional diesel/highway fuel surcharge
+export const MAX_DISTANCE_KM = 20000;
+export const MAX_WEIGHT_TONS = 200;
 
 export const TRUCK_RATE_CONFIG = {
   'Open Body': {
@@ -68,17 +70,27 @@ export function calculateFreight({
   const parsedWeight = parsePositiveInput(weightTons);
   const rateConfig = TRUCK_RATE_CONFIG[truckType];
 
-  const invalidDistance = Number.isNaN(parsedDistance) || parsedDistance <= 0;
-  const invalidWeight = Number.isNaN(parsedWeight) || parsedWeight <= 0;
+  const invalidDistance =
+    Number.isNaN(parsedDistance) ||
+    parsedDistance <= 0 ||
+    parsedDistance > MAX_DISTANCE_KM;
+  const invalidWeight =
+    Number.isNaN(parsedWeight) ||
+    parsedWeight <= 0 ||
+    parsedWeight > MAX_WEIGHT_TONS;
   const invalidTruckType = !rateConfig;
 
   if (invalidDistance || invalidWeight || invalidTruckType) {
     const errors = [];
-    if (invalidDistance) {
+    if (Number.isNaN(parsedDistance) || parsedDistance <= 0) {
       errors.push('Distance must be greater than 0 km.');
+    } else if (parsedDistance > MAX_DISTANCE_KM) {
+      errors.push(`Distance cannot exceed ${MAX_DISTANCE_KM.toLocaleString('en-IN')} km.`);
     }
-    if (invalidWeight) {
+    if (Number.isNaN(parsedWeight) || parsedWeight <= 0) {
       errors.push('Load weight must be greater than 0 tons.');
+    } else if (parsedWeight > MAX_WEIGHT_TONS) {
+      errors.push(`Load weight cannot exceed ${MAX_WEIGHT_TONS} tons.`);
     }
     if (invalidTruckType) {
       errors.push('Please select a valid truck type (Open Body, Container, or Trailer).');
@@ -87,8 +99,8 @@ export function calculateFreight({
     return {
       isValid: false,
       error: errors.join(' '),
-      distanceKm: Number.isNaN(parsedDistance) ? 0 : parsedDistance,
-      weightTons: Number.isNaN(parsedWeight) ? 0 : parsedWeight,
+      distanceKm: 0,
+      weightTons: 0,
       truckType: rateConfig ? truckType : '',
       baseFreight: 0,
       commissionRate: FREIGHT_COMMISSION_RATE,
@@ -105,6 +117,26 @@ export function calculateFreight({
     ? Math.round(baseFreight * FUEL_SURCHARGE_RATE)
     : 0;
   const netPayable = baseFreight + mediatorFee + fuelSurcharge;
+
+  if (
+    !Number.isFinite(baseFreight) ||
+    !Number.isFinite(mediatorFee) ||
+    !Number.isFinite(fuelSurcharge) ||
+    !Number.isFinite(netPayable)
+  ) {
+    return {
+      isValid: false,
+      error: 'Calculated freight exceeds safe numeric limits.',
+      distanceKm: 0,
+      weightTons: 0,
+      truckType,
+      baseFreight: 0,
+      commissionRate: FREIGHT_COMMISSION_RATE,
+      mediatorFee: 0,
+      fuelSurcharge: 0,
+      netPayable: 0,
+    };
+  }
 
   return {
     isValid: true,
