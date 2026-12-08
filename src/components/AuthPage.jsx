@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Truck,
   ShieldCheck,
@@ -11,9 +11,14 @@ import {
   Tag,
   ClipboardCheck,
   AlertCircle,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, t } from '../i18n/translations';
+import {
+  getPasswordChecks,
+  validateRegistration,
+} from '../utils/registerValidation';
 
 export default function AuthPage({ lang, onLangChange }) {
   const { login, loginDemo, signup, demoUsers } = useAuth();
@@ -26,12 +31,33 @@ export default function AuthPage({ lang, onLangChange }) {
 
   // Signup form state
   const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [mobile, setMobile] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
-  const [role, setRole] = useState('buyer');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [role, setRole] = useState('');
 
   const [errorKey, setErrorKey] = useState('');
+  const [signupErrorKeys, setSignupErrorKeys] = useState({});
+
+  const fullNameRef = useRef(null);
+  const emailRef = useRef(null);
+  const mobileRef = useRef(null);
+  const signupPasswordRef = useRef(null);
+  const confirmPasswordRef = useRef(null);
+  const roleGroupRef = useRef(null);
+
+  const clearSignupFieldError = (field) => {
+    setSignupErrorKeys((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    if (errorKey) setErrorKey('');
+  };
 
   const handleLoginSubmit = (e) => {
     e.preventDefault();
@@ -42,20 +68,69 @@ export default function AuthPage({ lang, onLangChange }) {
     }
   };
 
+  const focusFirstInvalidField = (errorKeys) => {
+    const fieldOrder = [
+      ['fullName', fullNameRef],
+      ['email', emailRef],
+      ['mobile', mobileRef],
+      ['password', signupPasswordRef],
+      ['confirmPassword', confirmPasswordRef],
+      ['role', roleGroupRef],
+    ];
+    for (const [field, ref] of fieldOrder) {
+      if (errorKeys[field] && ref.current) {
+        if (typeof ref.current.focus === 'function') {
+          ref.current.focus();
+        }
+        break;
+      }
+    }
+  };
+
   const handleSignupSubmit = (e) => {
     e.preventDefault();
     setErrorKey('');
+
+    const validation = validateRegistration({
+      fullName,
+      email,
+      mobile,
+      password: signupPassword,
+      confirmPassword,
+      role,
+    });
+
+    if (!validation.isValid) {
+      setSignupErrorKeys(validation.errorKeys);
+      focusFirstInvalidField(validation.errorKeys);
+      return;
+    }
+
+    setSignupErrorKeys({});
     const res = signup({
       fullName,
-      username,
       email,
+      mobile,
       password: signupPassword,
+      confirmPassword,
       role,
     });
     if (!res.ok) {
+      if (res.fieldErrorKeys) {
+        setSignupErrorKeys(res.fieldErrorKeys);
+      }
       setErrorKey(res.errorKey);
     }
   };
+
+  const passwordChecks = getPasswordChecks(signupPassword);
+  const passwordRequirements = [
+    { key: 'pwdReqLength', met: passwordChecks.minLength },
+    { key: 'pwdReqUpper', met: passwordChecks.hasUppercase },
+    { key: 'pwdReqLower', met: passwordChecks.hasLowercase },
+    { key: 'pwdReqNumber', met: passwordChecks.hasNumber },
+    { key: 'pwdReqSpecial', met: passwordChecks.hasSpecialChar },
+  ];
 
   const demoAccounts = [
     {
@@ -206,12 +281,19 @@ export default function AuthPage({ lang, onLangChange }) {
         {/* Right: Login / Sign Up Card */}
         <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           {/* Toggle Tabs */}
-          <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50">
+          <div
+            role="tablist"
+            aria-label="Authentication mode"
+            className="grid grid-cols-2 border-b border-slate-200 bg-slate-50"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
               onClick={() => {
                 setMode('login');
                 setErrorKey('');
+                setSignupErrorKeys({});
               }}
               className={`py-4 text-sm font-extrabold flex items-center justify-center gap-2 border-b-3 transition-colors cursor-pointer ${
                 mode === 'login'
@@ -225,6 +307,8 @@ export default function AuthPage({ lang, onLangChange }) {
 
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
               onClick={() => {
                 setMode('signup');
                 setErrorKey('');
@@ -242,7 +326,10 @@ export default function AuthPage({ lang, onLangChange }) {
 
           <div className="p-6 sm:p-7">
             {errorKey && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-center gap-2">
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-center gap-2"
+              >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{t(lang, errorKey)}</span>
               </div>
@@ -251,10 +338,14 @@ export default function AuthPage({ lang, onLangChange }) {
             {mode === 'login' ? (
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  <label
+                    htmlFor="login-identifier"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
                     {t(lang, 'authEmailOrUsername')}
                   </label>
                   <input
+                    id="login-identifier"
                     type="text"
                     required
                     value={identifier}
@@ -265,11 +356,15 @@ export default function AuthPage({ lang, onLangChange }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
                     {t(lang, 'authPassword')}
                   </label>
                   <div className="relative">
                     <input
+                      id="login-password"
                       type={showPassword ? 'text' : 'password'}
                       required
                       value={password}
@@ -281,7 +376,7 @@ export default function AuthPage({ lang, onLangChange }) {
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                      aria-label="Toggle password visibility"
+                      aria-label={showPassword ? 'Hide login password' : 'Show login password'}
                     >
                       {showPassword ? (
                         <EyeOff className="w-5 h-5" />
@@ -300,71 +395,297 @@ export default function AuthPage({ lang, onLangChange }) {
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleSignupSubmit} className="space-y-4">
+              <form onSubmit={handleSignupSubmit} noValidate className="space-y-4">
+                {/* Full Name */}
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  <label
+                    htmlFor="reg-fullname"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
                     {t(lang, 'authFullName')}
                   </label>
                   <input
+                    ref={fullNameRef}
+                    id="reg-fullname"
                     type="text"
-                    required
+                    autoComplete="name"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      clearSignupFieldError('fullName');
+                    }}
                     placeholder="e.g. Srinivas Transport"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
+                    aria-invalid={Boolean(signupErrorKeys.fullName)}
+                    aria-describedby={
+                      signupErrorKeys.fullName ? 'reg-fullname-error' : undefined
+                    }
+                    className={`w-full px-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] transition-colors ${
+                      signupErrorKeys.fullName
+                        ? 'border-red-400 focus:border-red-500 bg-red-50/30'
+                        : 'border-slate-200 focus:border-[#1E293B]'
+                    }`}
                   />
+                  {signupErrorKeys.fullName && (
+                    <p
+                      id="reg-fullname-error"
+                      role="alert"
+                      className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t(lang, signupErrorKeys.fullName)}</span>
+                    </p>
+                  )}
                 </div>
 
+                {/* Email & Mobile Number */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                      {t(lang, 'authUsername')}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="srinivas_fleet"
-                      className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                    <label
+                      htmlFor="reg-email"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
                       {t(lang, 'authEmail')}
                     </label>
                     <input
+                      ref={emailRef}
+                      id="reg-email"
                       type="email"
-                      required
+                      autoComplete="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearSignupFieldError('email');
+                      }}
                       placeholder="name@fleet.in"
-                      className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
+                      aria-invalid={Boolean(signupErrorKeys.email)}
+                      aria-describedby={
+                        signupErrorKeys.email ? 'reg-email-error' : undefined
+                      }
+                      className={`w-full px-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] transition-colors ${
+                        signupErrorKeys.email
+                          ? 'border-red-400 focus:border-red-500 bg-red-50/30'
+                          : 'border-slate-200 focus:border-[#1E293B]'
+                      }`}
                     />
+                    {signupErrorKeys.email && (
+                      <p
+                        id="reg-email-error"
+                        role="alert"
+                        className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t(lang, signupErrorKeys.email)}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-mobile"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      {t(lang, 'authMobile')}
+                    </label>
+                    <input
+                      ref={mobileRef}
+                      id="reg-mobile"
+                      type="tel"
+                      autoComplete="tel"
+                      value={mobile}
+                      onChange={(e) => {
+                        setMobile(e.target.value);
+                        clearSignupFieldError('mobile');
+                      }}
+                      placeholder="9848012345"
+                      aria-invalid={Boolean(signupErrorKeys.mobile)}
+                      aria-describedby={
+                        signupErrorKeys.mobile ? 'reg-mobile-error' : undefined
+                      }
+                      className={`w-full px-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] transition-colors ${
+                        signupErrorKeys.mobile
+                          ? 'border-red-400 focus:border-red-500 bg-red-50/30'
+                          : 'border-slate-200 focus:border-[#1E293B]'
+                      }`}
+                    />
+                    {signupErrorKeys.mobile && (
+                      <p
+                        id="reg-mobile-error"
+                        role="alert"
+                        className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t(lang, signupErrorKeys.mobile)}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t(lang, 'authPassword')}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={4}
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    placeholder="Min 4 characters"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                  />
+                {/* Password & Confirm Password */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label
+                      htmlFor="reg-password"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      {t(lang, 'authPassword')}
+                    </label>
+                    <div className="relative">
+                      <input
+                        ref={signupPasswordRef}
+                        id="reg-password"
+                        type={showSignupPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={signupPassword}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setSignupPassword(nextVal);
+                          clearSignupFieldError('password');
+                          if (confirmPassword && nextVal === confirmPassword) {
+                            clearSignupFieldError('confirmPassword');
+                          }
+                        }}
+                        placeholder="Min 8 chars"
+                        aria-invalid={Boolean(signupErrorKeys.password)}
+                        aria-describedby={
+                          signupErrorKeys.password
+                            ? 'reg-password-error'
+                            : 'reg-password-hints'
+                        }
+                        className={`w-full pl-4 pr-11 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] transition-colors ${
+                          signupErrorKeys.password
+                            ? 'border-red-400 focus:border-red-500 bg-red-50/30'
+                            : 'border-slate-200 focus:border-[#1E293B]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        aria-label={
+                          showSignupPassword
+                            ? 'Hide registration password'
+                            : 'Show registration password'
+                        }
+                      >
+                        {showSignupPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                    {signupErrorKeys.password && (
+                      <p
+                        id="reg-password-error"
+                        role="alert"
+                        className="mt-1.5 text-xs font-bold text-red-600 flex items-start gap-1"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{t(lang, signupErrorKeys.password)}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-confirm-password"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      {t(lang, 'authConfirmPassword')}
+                    </label>
+                    <div className="relative">
+                      <input
+                        ref={confirmPasswordRef}
+                        id="reg-confirm-password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => {
+                          setConfirmPassword(e.target.value);
+                          clearSignupFieldError('confirmPassword');
+                        }}
+                        placeholder="Re-enter password"
+                        aria-invalid={Boolean(signupErrorKeys.confirmPassword)}
+                        aria-describedby={
+                          signupErrorKeys.confirmPassword
+                            ? 'reg-confirm-password-error'
+                            : undefined
+                        }
+                        className={`w-full pl-4 pr-11 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] transition-colors ${
+                          signupErrorKeys.confirmPassword
+                            ? 'border-red-400 focus:border-red-500 bg-red-50/30'
+                            : 'border-slate-200 focus:border-[#1E293B]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        aria-label={
+                          showConfirmPassword
+                            ? 'Hide confirm password'
+                            : 'Show confirm password'
+                        }
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                    {signupErrorKeys.confirmPassword && (
+                      <p
+                        id="reg-confirm-password-error"
+                        role="alert"
+                        className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t(lang, signupErrorKeys.confirmPassword)}</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
 
+                {/* Live Password Requirement Pills */}
+                <div
+                  id="reg-password-hints"
+                  className="flex flex-wrap gap-1.5"
+                  aria-live="polite"
+                >
+                  {passwordRequirements.map((req) => (
+                    <span
+                      key={req.key}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors ${
+                        req.met
+                          ? 'bg-emerald-50 border-emerald-200 text-[#16A34A]'
+                          : 'bg-slate-50 border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {req.met && <Check className="w-3 h-3 shrink-0" />}
+                      <span>{t(lang, req.key)}</span>
+                    </span>
+                  ))}
+                </div>
+
+                {/* User Role Selection */}
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                  <span className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
                     {t(lang, 'authSelectRole')}
-                  </label>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  </span>
+                  <div
+                    ref={roleGroupRef}
+                    tabIndex={-1}
+                    role="radiogroup"
+                    aria-label={t(lang, 'authSelectRole')}
+                    aria-invalid={Boolean(signupErrorKeys.role)}
+                    aria-describedby={
+                      signupErrorKeys.role ? 'reg-role-error' : undefined
+                    }
+                    className={`grid grid-cols-3 gap-2.5 p-1 rounded-2xl transition-colors focus:outline-none ${
+                      signupErrorKeys.role ? 'ring-2 ring-red-400 bg-red-50/30' : ''
+                    }`}
+                  >
                     {[
                       { id: 'buyer', labelKey: 'roleBuyer', icon: ShoppingBag },
                       { id: 'seller', labelKey: 'roleSeller', icon: Tag },
@@ -376,7 +697,12 @@ export default function AuthPage({ lang, onLangChange }) {
                         <button
                           key={r.id}
                           type="button"
-                          onClick={() => setRole(r.id)}
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setRole(r.id);
+                            clearSignupFieldError('role');
+                          }}
                           className={`p-3 rounded-xl border-2 flex flex-col items-center gap-1.5 text-center transition-all cursor-pointer ${
                             active
                               ? 'border-[#F97316] bg-orange-50 text-[#1E293B]'
@@ -395,6 +721,16 @@ export default function AuthPage({ lang, onLangChange }) {
                       );
                     })}
                   </div>
+                  {signupErrorKeys.role && (
+                    <p
+                      id="reg-role-error"
+                      role="alert"
+                      className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t(lang, signupErrorKeys.role)}</span>
+                    </p>
+                  )}
                 </div>
 
                 <button

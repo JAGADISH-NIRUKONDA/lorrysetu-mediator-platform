@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { normalizeIndianMobile, validateRegistration } from '../utils/registerValidation';
 
 const USERS_STORAGE_KEY = 'lorrysetu_users_v1';
 const CURRENT_USER_KEY = 'lorrysetu_current_user_v1';
@@ -88,12 +89,16 @@ export function AuthProvider({ children }) {
 
   const login = ({ identifier, password }) => {
     const cleanId = (identifier || '').trim().toLowerCase();
-    const matched = users.find(
-      (u) =>
+    const { isValid: isMobileId, normalized: mobileId } = normalizeIndianMobile(identifier);
+    const matched = users.find((u) => {
+      const userMobile = normalizeIndianMobile(u.phone || u.mobile || '').normalized;
+      return (
         (u.email.toLowerCase() === cleanId ||
-          u.username.toLowerCase() === cleanId) &&
+          (u.username && u.username.toLowerCase() === cleanId) ||
+          (isMobileId && userMobile === mobileId)) &&
         u.password === password
-    );
+      );
+    });
 
     if (!matched) {
       return { ok: false, errorKey: 'authInvalidCredentials' };
@@ -112,20 +117,52 @@ export function AuthProvider({ children }) {
     return { ok: true, user: safeUser };
   };
 
-  const signup = ({ fullName, username, email, password, role }) => {
-    const cleanUsername = (username || '').trim().toLowerCase();
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const cleanName = (fullName || '').trim();
+  const signup = ({
+    fullName,
+    username,
+    email,
+    mobile,
+    phone,
+    password,
+    confirmPassword,
+    role,
+  }) => {
+    const rawMobile = mobile || phone || '';
+    const validation = validateRegistration({
+      fullName,
+      email,
+      mobile: rawMobile,
+      password,
+      confirmPassword: confirmPassword !== undefined ? confirmPassword : password,
+      role,
+    });
 
-    if (!cleanName || !cleanUsername || !cleanEmail || !password) {
-      return { ok: false, errorKey: 'authMissingFields' };
+    if (!validation.isValid) {
+      const firstKey = Object.values(validation.errorKeys)[0] || 'authMissingFields';
+      return {
+        ok: false,
+        errorKey: firstKey,
+        fieldErrorKeys: validation.errorKeys,
+      };
     }
 
-    const duplicate = users.some(
-      (u) =>
-        u.username.toLowerCase() === cleanUsername ||
-        u.email.toLowerCase() === cleanEmail
-    );
+    const {
+      fullName: cleanName,
+      email: cleanEmail,
+      mobile: cleanMobile,
+      role: cleanRole,
+    } = validation.normalized;
+    const cleanUsername = (username || cleanEmail.split('@')[0] || '')
+      .trim()
+      .toLowerCase();
+
+    const duplicate = users.some((u) => {
+      const existingMobile = normalizeIndianMobile(u.phone || u.mobile || '').normalized;
+      return (
+        u.email.toLowerCase() === cleanEmail ||
+        (cleanMobile && existingMobile === cleanMobile)
+      );
+    });
     if (duplicate) {
       return { ok: false, errorKey: 'authDuplicateUser' };
     }
@@ -136,8 +173,8 @@ export function AuthProvider({ children }) {
       username: cleanUsername,
       email: cleanEmail,
       password,
-      role: role || 'buyer',
-      phone: '+91 98480 00000',
+      role: cleanRole,
+      phone: `+91 ${cleanMobile}`,
     };
 
     setUsers((prev) => [...prev, newUser]);
