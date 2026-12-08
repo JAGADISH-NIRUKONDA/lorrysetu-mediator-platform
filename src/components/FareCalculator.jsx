@@ -13,6 +13,8 @@ import {
   calculateFreight,
   FREIGHT_TRUCK_TYPES,
   TRUCK_RATE_CONFIG,
+  MAX_DISTANCE_KM,
+  MAX_WEIGHT_TONS,
 } from '../utils/fareCalculator';
 import { formatINR } from '../utils/finance';
 
@@ -22,8 +24,8 @@ const INITIAL_FORM = {
   truckType: 'Open Body',
 };
 
-function validateSingleField(rawValue, label, unit) {
-  if (rawValue === '' || rawValue.trim() === '') {
+function validateSingleField(rawValue, label, unit, maxLimit) {
+  if (rawValue === '' || String(rawValue).trim() === '') {
     return `${label} is required.`;
   }
   const num = Number(rawValue);
@@ -32,6 +34,9 @@ function validateSingleField(rawValue, label, unit) {
   }
   if (num <= 0) {
     return `${label} must be greater than 0 ${unit}.`;
+  }
+  if (maxLimit && num > maxLimit) {
+    return `${label} cannot exceed ${maxLimit.toLocaleString('en-IN')} ${unit}.`;
   }
   return '';
 }
@@ -42,12 +47,12 @@ export default function FareCalculator() {
   const [truckType, setTruckType] = useState(INITIAL_FORM.truckType);
 
   const distanceError = useMemo(
-    () => validateSingleField(distanceKm, 'Distance', 'km'),
+    () => validateSingleField(distanceKm, 'Distance', 'km', MAX_DISTANCE_KM),
     [distanceKm]
   );
 
   const weightError = useMemo(
-    () => validateSingleField(weightTons, 'Load weight', 'tons'),
+    () => validateSingleField(weightTons, 'Load weight', 'tons', MAX_WEIGHT_TONS),
     [weightTons]
   );
 
@@ -122,6 +127,7 @@ export default function FareCalculator() {
                   id="fare-distance"
                   type="number"
                   min="1"
+                  max={MAX_DISTANCE_KM}
                   step="any"
                   inputMode="decimal"
                   value={distanceKm}
@@ -160,6 +166,7 @@ export default function FareCalculator() {
                   id="fare-weight"
                   type="number"
                   min="0.5"
+                  max={MAX_WEIGHT_TONS}
                   step="any"
                   inputMode="decimal"
                   value={weightTons}

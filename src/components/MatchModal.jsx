@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useMediator } from '../context/MediatorContext';
-import { calculateFreight } from '../utils/fareCalculator';
+import { calculateFreight, MAX_DISTANCE_KM } from '../utils/fareCalculator';
 import { rankLorriesForLoad } from '../utils/matchRanker';
 import { formatINR } from '../utils/finance';
 
@@ -46,11 +46,21 @@ export default function MatchModal({ load, onClose, onMatched }) {
 
   const commissionPercent = Math.round(farePreview.commissionRate * 100);
 
+  const isSelectedLorryValid = compatibleLorries.some(
+    (lorry) => lorry.id === selectedLorryId
+  );
+  const isLoadEligible = load.status === 'Requested';
+
   const handleConfirmMatch = (e) => {
     e.preventDefault();
     setSubmitError('');
 
-    if (!selectedLorryId) {
+    if (!isLoadEligible) {
+      setSubmitError(`Load ${load.id} is already ${load.status} and cannot be matched again.`);
+      return;
+    }
+
+    if (!isSelectedLorryValid) {
       setSubmitError('Please select a verified available lorry to match.');
       return;
     }
@@ -264,6 +274,7 @@ export default function MatchModal({ load, onClose, onMatched }) {
                     id="match-distance-km"
                     type="number"
                     min="1"
+                    max={MAX_DISTANCE_KM}
                     step="any"
                     value={distanceKm}
                     onChange={(e) => setDistanceKm(e.target.value)}
@@ -301,10 +312,17 @@ export default function MatchModal({ load, onClose, onMatched }) {
                 </div>
               </div>
 
-              {(submitError || (!farePreview.isValid && farePreview.error)) && (
+              {(submitError ||
+                !isLoadEligible ||
+                (!farePreview.isValid && farePreview.error)) && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{submitError || farePreview.error}</span>
+                  <span>
+                    {submitError ||
+                      (!isLoadEligible
+                        ? `Load ${load.id} is currently ${load.status} and cannot be matched.`
+                        : farePreview.error)}
+                  </span>
                 </div>
               )}
 
@@ -318,7 +336,11 @@ export default function MatchModal({ load, onClose, onMatched }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={compatibleLorries.length === 0 || !farePreview.isValid}
+                  disabled={
+                    !isLoadEligible ||
+                    !isSelectedLorryValid ||
+                    !farePreview.isValid
+                  }
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#16A34A] hover:bg-green-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-xs cursor-pointer transition-colors"
                 >
                   <Handshake className="w-4 h-4" />
