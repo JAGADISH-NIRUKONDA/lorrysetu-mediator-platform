@@ -4,6 +4,8 @@ import { calculateFreight } from '../utils/fareCalculator';
 
 const MediatorContext = createContext(null);
 
+const BLOCKED_MATCH_STATUSES = new Set(['Matched', 'In-Transit', 'Delivered']);
+
 export const TRIP_STATUS_ORDER = ['Requested', 'Matched', 'In-Transit', 'Delivered'];
 
 export const NEXT_TRIP_STATUS = {
@@ -60,13 +62,37 @@ export function MediatorProvider({ children }) {
       return { ok: false, error: `Load ${loadId} was not found.` };
     }
     if (lorry.verified !== true) {
-      return { ok: false, error: `Lorry ${lorry.id} must be verified before matching.` };
+      return { ok: false, error: `Lorry ${lorry.id} is unverified and cannot be matched.` };
     }
-    if (lorry.status !== 'Available') {
-      return { ok: false, error: `Lorry ${lorry.id} is not Available (current: ${lorry.status}).` };
+    if (BLOCKED_MATCH_STATUSES.has(lorry.status) || lorry.status !== 'Available') {
+      return {
+        ok: false,
+        error: `Lorry ${lorry.id} is already ${lorry.status} and cannot be double-booked.`,
+      };
     }
-    if (load.status !== 'Requested') {
-      return { ok: false, error: `Load ${load.id} must have status "Requested" (current: ${load.status}).` };
+    if (BLOCKED_MATCH_STATUSES.has(load.status) || load.status !== 'Requested') {
+      return {
+        ok: false,
+        error: `Load ${load.id} is already ${load.status} and cannot be double-booked.`,
+      };
+    }
+
+    const hasActiveLorryBooking = current.bookings.some(
+      (b) => b.lorryId === lorry.id && b.status !== 'Delivered'
+    );
+    if (hasActiveLorryBooking) {
+      return {
+        ok: false,
+        error: `Lorry ${lorry.id} already has an active booking and cannot be double-booked.`,
+      };
+    }
+
+    const hasLoadBooking = current.bookings.some((b) => b.loadId === load.id);
+    if (hasLoadBooking) {
+      return {
+        ok: false,
+        error: `Load ${load.id} already has a booking and cannot be double-booked.`,
+      };
     }
 
     const effectiveDistance =

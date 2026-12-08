@@ -10,7 +10,6 @@ import {
   Handshake,
 } from 'lucide-react';
 import { FREIGHT_TRUCK_TYPES } from '../utils/fareCalculator';
-import { formatINR } from '../utils/finance';
 import { useMediator } from '../context/MediatorContext';
 import { useListingFilter } from '../hooks/useListingFilter';
 import FreightLorryCard from './FreightLorryCard';
@@ -58,12 +57,20 @@ export default function SearchFilterBar({
   filteredCount,
   itemLabel = 'listings',
 }) {
+  const safeFilters = {
+    routeFrom: filters?.routeFrom ?? '',
+    routeTo: filters?.routeTo ?? '',
+    truckType: filters?.truckType ?? 'All',
+    minTonnage: filters?.minTonnage ?? '',
+    availableDate: filters?.availableDate ?? '',
+  };
+
   const hasActiveFilters =
-    filters.routeFrom.trim() !== '' ||
-    filters.routeTo.trim() !== '' ||
-    filters.truckType !== 'All' ||
-    String(filters.minTonnage).trim() !== '' ||
-    filters.availableDate !== '';
+    String(safeFilters.routeFrom).trim() !== '' ||
+    String(safeFilters.routeTo).trim() !== '' ||
+    safeFilters.truckType !== 'All' ||
+    String(safeFilters.minTonnage).trim() !== '' ||
+    String(safeFilters.availableDate).trim() !== '';
 
   return (
     <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
@@ -81,7 +88,7 @@ export default function SearchFilterBar({
             <input
               id="filter-route-from"
               type="text"
-              value={filters.routeFrom}
+              value={safeFilters.routeFrom}
               onChange={(e) => onFilterChange('routeFrom', e.target.value)}
               placeholder="e.g. Vijayawada"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
@@ -102,7 +109,7 @@ export default function SearchFilterBar({
             <input
               id="filter-route-to"
               type="text"
-              value={filters.routeTo}
+              value={safeFilters.routeTo}
               onChange={(e) => onFilterChange('routeTo', e.target.value)}
               placeholder="e.g. Hyderabad"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
@@ -122,7 +129,7 @@ export default function SearchFilterBar({
             <Truck className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
               id="filter-truck-type"
-              value={filters.truckType}
+              value={safeFilters.truckType}
               onChange={(e) => onFilterChange('truckType', e.target.value)}
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B] bg-white cursor-pointer"
             >
@@ -151,12 +158,18 @@ export default function SearchFilterBar({
               type="number"
               min="0"
               step="1"
-              value={filters.minTonnage}
+              value={safeFilters.minTonnage}
               onChange={(e) => onFilterChange('minTonnage', e.target.value)}
               placeholder="e.g. 18"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
             />
           </div>
+          {String(safeFilters.minTonnage).trim() !== '' &&
+            Number(safeFilters.minTonnage) < 0 && (
+              <p className="mt-1 text-[11px] font-bold text-red-600">
+                Enter 0 or higher
+              </p>
+            )}
         </div>
 
         {/* Availability Date */}
@@ -172,7 +185,7 @@ export default function SearchFilterBar({
             <input
               id="filter-available-date"
               type="date"
-              value={filters.availableDate}
+              value={safeFilters.availableDate}
               onChange={(e) => onFilterChange('availableDate', e.target.value)}
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
             />
