@@ -3,8 +3,6 @@ import {
   Truck,
   ShieldCheck,
   Globe,
-  Eye,
-  EyeOff,
   LogIn,
   UserPlus,
   ShoppingBag,
@@ -14,15 +12,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, t } from '../i18n/translations';
+import LoginPage from './LoginPage';
 
 export default function AuthPage({ lang, onLangChange }) {
-  const { login, loginDemo, signup, demoUsers } = useAuth();
+  const { loginDemo, signup, demoUsers } = useAuth();
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
-
-  // Login form state
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
 
   // Signup form state
   const [fullName, setFullName] = useState('');
@@ -32,15 +26,6 @@ export default function AuthPage({ lang, onLangChange }) {
   const [role, setRole] = useState('buyer');
 
   const [errorKey, setErrorKey] = useState('');
-
-  const handleLoginSubmit = (e) => {
-    e.preventDefault();
-    setErrorKey('');
-    const res = login({ identifier, password });
-    if (!res.ok) {
-      setErrorKey(res.errorKey);
-    }
-  };
 
   const handleSignupSubmit = (e) => {
     e.preventDefault();
@@ -240,67 +225,25 @@ export default function AuthPage({ lang, onLangChange }) {
             </button>
           </div>
 
-          <div className="p-6 sm:p-7">
-            {errorKey && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{t(lang, errorKey)}</span>
-              </div>
-            )}
-
+          <div className="p-5 sm:p-7">
             {mode === 'login' ? (
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t(lang, 'authEmailOrUsername')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder={t(lang, 'authEmailOrUsername')}
-                    className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t(lang, 'authPassword')}
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full pl-4 pr-11 py-3 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                      aria-label="Toggle password visibility"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="w-5 h-5" />
-                      ) : (
-                        <Eye className="w-5 h-5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-extrabold text-sm shadow-sm transition-colors cursor-pointer"
-                >
-                  {t(lang, 'btnSignIn')}
-                </button>
-              </form>
+              <LoginPage
+                embedded
+                lang={lang}
+                onSwitchToRegister={() => {
+                  setMode('signup');
+                  setErrorKey('');
+                }}
+              />
             ) : (
-              <form onSubmit={handleSignupSubmit} className="space-y-4">
+              <>
+                {errorKey && (
+                  <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{t(lang, errorKey)}</span>
+                  </div>
+                )}
+                <form onSubmit={handleSignupSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                     {t(lang, 'authFullName')}
@@ -404,6 +347,7 @@ export default function AuthPage({ lang, onLangChange }) {
                   {t(lang, 'btnCreateAccount')}
                 </button>
               </form>
+              </>
             )}
           </div>
         </div>
