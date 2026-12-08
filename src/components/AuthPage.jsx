@@ -29,9 +29,13 @@ export default function AuthPage({ lang, onLangChange }) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [role, setRole] = useState('buyer');
 
   const [errorKey, setErrorKey] = useState('');
+  const [confirmError, setConfirmError] = useState('');
 
   const handleLoginSubmit = (e) => {
     e.preventDefault();
@@ -45,6 +49,13 @@ export default function AuthPage({ lang, onLangChange }) {
   const handleSignupSubmit = (e) => {
     e.preventDefault();
     setErrorKey('');
+    setConfirmError('');
+
+    if (confirmPassword !== signupPassword) {
+      setConfirmError('Passwords do not match.');
+      return;
+    }
+
     const res = signup({
       fullName,
       username,
@@ -212,6 +223,7 @@ export default function AuthPage({ lang, onLangChange }) {
               onClick={() => {
                 setMode('login');
                 setErrorKey('');
+                setConfirmError('');
               }}
               className={`py-4 text-sm font-extrabold flex items-center justify-center gap-2 border-b-3 transition-colors cursor-pointer ${
                 mode === 'login'
@@ -228,6 +240,7 @@ export default function AuthPage({ lang, onLangChange }) {
               onClick={() => {
                 setMode('signup');
                 setErrorKey('');
+                setConfirmError('');
               }}
               className={`py-4 text-sm font-extrabold flex items-center justify-center gap-2 border-b-3 transition-colors cursor-pointer ${
                 mode === 'signup'
@@ -345,19 +358,107 @@ export default function AuthPage({ lang, onLangChange }) {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t(lang, 'authPassword')}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={4}
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    placeholder="Min 4 characters"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label
+                      htmlFor="reg-password"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      {t(lang, 'authPassword')}
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reg-password"
+                        type={showSignupPassword ? 'text' : 'password'}
+                        required
+                        minLength={4}
+                        autoComplete="new-password"
+                        value={signupPassword}
+                        onChange={(e) => {
+                          setSignupPassword(e.target.value);
+                          if (confirmError) setConfirmError('');
+                        }}
+                        placeholder="Min 4 characters"
+                        className="w-full pl-4 pr-11 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-[#F97316] cursor-pointer"
+                        aria-label={
+                          showSignupPassword ? 'Hide password' : 'Show password'
+                        }
+                        aria-pressed={showSignupPassword}
+                        aria-controls="reg-password"
+                      >
+                        {showSignupPassword ? (
+                          <EyeOff className="w-5 h-5" />
+                        ) : (
+                          <Eye className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-confirm-password"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      Confirm Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reg-confirm-password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        required
+                        minLength={4}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => {
+                          setConfirmPassword(e.target.value);
+                          if (confirmError) setConfirmError('');
+                        }}
+                        placeholder="Re-enter password"
+                        aria-invalid={Boolean(confirmError)}
+                        aria-describedby={
+                          confirmError ? 'reg-confirm-error' : undefined
+                        }
+                        className={`w-full pl-4 pr-11 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
+                          confirmError
+                            ? 'border-red-400 focus:border-red-500'
+                            : 'border-slate-200 focus:border-[#1E293B]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-[#F97316] cursor-pointer"
+                        aria-label={
+                          showConfirmPassword
+                            ? 'Hide confirm password'
+                            : 'Show confirm password'
+                        }
+                        aria-pressed={showConfirmPassword}
+                        aria-controls="reg-confirm-password"
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="w-5 h-5" />
+                        ) : (
+                          <Eye className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                    {confirmError && (
+                      <p
+                        id="reg-confirm-error"
+                        role="alert"
+                        className="mt-1 text-xs font-bold text-red-600"
+                      >
+                        {confirmError}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div>
