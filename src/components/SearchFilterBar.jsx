@@ -10,12 +10,12 @@ import {
   Handshake,
 } from 'lucide-react';
 import { FREIGHT_TRUCK_TYPES } from '../utils/fareCalculator';
-import { formatINR } from '../utils/finance';
 import { useMediator } from '../context/MediatorContext';
 import { useListingFilter } from '../hooks/useListingFilter';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
+import TripStatusTracker from './TripStatusTracker';
 
 /**
  * Reusable empty-state UI shown whenever no listings match the active filters.
@@ -319,38 +319,18 @@ export function SearchFilterPreview() {
         </section>
       )}
 
-      {/* Active Matched Bookings Snapshot */}
+      {/* Active Trip Bookings & Status Lifecycle */}
       {bookings.length > 0 && (
-        <section className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 bg-[#F8FAFC] flex items-center justify-between">
-            <h2 className="text-sm sm:text-base font-extrabold text-[#1E293B] flex items-center gap-2">
-              <Handshake className="w-4 h-4 text-[#16A34A]" />
-              <span>Matched Bookings ({bookings.length})</span>
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base sm:text-lg font-extrabold text-[#1E293B] flex items-center gap-2">
+              <Handshake className="w-5 h-5 text-[#16A34A]" />
+              <span>Active Trip Bookings ({bookings.length})</span>
             </h2>
           </div>
-          <div className="divide-y divide-slate-200">
+          <div className="space-y-4">
             {bookings.map((b) => (
-              <div
-                key={b.bookingRef}
-                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm"
-              >
-                <div>
-                  <span className="font-extrabold text-[#1E293B] mr-2">
-                    {b.bookingRef}
-                  </span>
-                  <span className="font-semibold text-slate-600">
-                    Load {b.loadId} ↔ Lorry {b.lorryId} ({b.routeFrom} → {b.routeTo})
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-extrabold text-[#1E293B]">
-                    {formatINR(b.fareEstimate?.netPayable ?? b.fareEstimate ?? 0)}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800">
-                    {b.status}
-                  </span>
-                </div>
-              </div>
+              <TripStatusTracker key={b.bookingRef} booking={b} />
             ))}
           </div>
         </section>
