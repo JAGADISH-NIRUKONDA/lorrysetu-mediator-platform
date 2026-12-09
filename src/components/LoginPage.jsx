@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { t } from '../i18n/translations';
+import { validateLoginForm } from '../utils/loginValidation';
 
 const REMEMBER_EMAIL_KEY = 'lorrysetu_remembered_email_v1';
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function loadRememberedEmail() {
   try {
@@ -32,6 +32,8 @@ export default function LoginPage({
 }) {
   const { login, sessionNotice, clearSessionNotice } = useAuth();
   const submitLockRef = useRef(false);
+  const emailInputRef = useRef(null);
+  const passwordInputRef = useRef(null);
 
   const [email, setEmail] = useState(() => loadRememberedEmail());
   const [password, setPassword] = useState('');
@@ -53,19 +55,16 @@ export default function LoginPage({
   };
 
   const validateFields = () => {
+    const validation = validateLoginForm({ email, password });
     const errors = {};
-    const trimmedEmail = email.trim();
-
-    if (!trimmedEmail) {
+    if (validation.errorKeys.email === 'authLoginEmailRequired') {
       errors.email = t(lang, 'authEmailRequired');
-    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+    } else if (validation.errorKeys.email === 'authLoginEmailInvalid') {
       errors.email = t(lang, 'authEmailInvalid');
     }
-
-    if (!password || !password.trim()) {
+    if (validation.errorKeys.password === 'authLoginPasswordRequired') {
       errors.password = t(lang, 'authPasswordRequired');
     }
-
     return errors;
   };
 
@@ -91,6 +90,11 @@ export default function LoginPage({
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
+      if (errors.email && emailInputRef.current) {
+        emailInputRef.current.focus();
+      } else if (errors.password && passwordInputRef.current) {
+        passwordInputRef.current.focus();
+      }
       return;
     }
 
@@ -176,6 +180,7 @@ export default function LoginPage({
               aria-hidden="true"
             />
             <input
+              ref={emailInputRef}
               id="login-email"
               name="email"
               type="email"
@@ -225,6 +230,7 @@ export default function LoginPage({
               aria-hidden="true"
             />
             <input
+              ref={passwordInputRef}
               id="login-password"
               name="password"
               type={showPassword ? 'text' : 'password'}

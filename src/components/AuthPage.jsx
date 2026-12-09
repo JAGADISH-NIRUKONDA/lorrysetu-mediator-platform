@@ -87,6 +87,8 @@ export default function AuthPage({
   const [successMessage, setSuccessMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const submitLockRef = useRef(false);
+  const loginIdentifierRef = useRef(null);
+  const loginPasswordRef = useRef(null);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -131,6 +133,11 @@ export default function AuthPage({
     if (!validation.valid) {
       setFieldErrors(validation.errors);
       setErrorMessage(Object.values(validation.errors)[0] || '');
+      if (validation.errors.identifier && loginIdentifierRef.current) {
+        loginIdentifierRef.current.focus();
+      } else if (validation.errors.password && loginPasswordRef.current) {
+        loginPasswordRef.current.focus();
+      }
       return;
     }
 
@@ -508,6 +515,7 @@ export default function AuthPage({
                         aria-hidden="true"
                       />
                       <input
+                        ref={loginIdentifierRef}
                         id="login-identifier"
                         type="text"
                         autoComplete="username"
@@ -533,9 +541,10 @@ export default function AuthPage({
                     {fieldErrors.identifier && (
                       <p
                         id="login-identifier-error"
-                        className="mt-1 text-xs font-bold text-red-600"
+                        className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1.5"
                       >
-                        {fieldErrors.identifier}
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{fieldErrors.identifier}</span>
                       </p>
                     )}
                   </div>
@@ -555,6 +564,7 @@ export default function AuthPage({
                         aria-hidden="true"
                       />
                       <input
+                        ref={loginPasswordRef}
                         id="login-password"
                         type={showLoginPassword ? 'text' : 'password'}
                         autoComplete="current-password"
@@ -598,9 +608,10 @@ export default function AuthPage({
                     {fieldErrors.password && (
                       <p
                         id="login-password-error"
-                        className="mt-1 text-xs font-bold text-red-600"
+                        className="mt-1.5 text-xs font-bold text-red-600 flex items-center gap-1.5"
                       >
-                        {fieldErrors.password}
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{fieldErrors.password}</span>
                       </p>
                     )}
                   </div>
