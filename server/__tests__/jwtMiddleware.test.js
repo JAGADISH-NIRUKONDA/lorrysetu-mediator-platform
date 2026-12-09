@@ -300,4 +300,32 @@ describe('JWT Verification Middleware (requireAuth & requireRole)', () => {
     });
     expect(reg.status).toBe(201);
   });
+
+  it('rejects requests cleanly with 503 when server JWT_SECRET is missing', async () => {
+    const prevSecret = process.env.JWT_SECRET;
+    delete process.env.JWT_SECRET;
+
+    const db = createDatabase(':memory:');
+    openDbs.push(db);
+    const app = createApp({ db, enableRateLimit: false });
+
+    try {
+      const res = await invokeApp(app, {
+        method: 'GET',
+        url: '/api/auth/me',
+        headers: { Authorization: 'Bearer header.payload.signature' },
+      });
+
+      expect(res.status).toBe(503);
+      expect(res.body.ok).toBe(false);
+      expect(res.body.error).toMatch(/configured/i);
+      expect(res.body.stack).toBeUndefined();
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = prevSecret;
+      }
+    }
+  });
 });
