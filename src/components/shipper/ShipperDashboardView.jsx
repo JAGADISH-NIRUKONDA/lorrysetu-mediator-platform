@@ -16,6 +16,7 @@ import RecentLoadsSection from './RecentLoadsSection';
 import QuickActions from './QuickActions';
 import ShipmentActivityChart from './ShipmentActivityChart';
 import RecentBookingsSection from './RecentBookingsSection';
+import BookingHistoryView from './BookingHistoryView';
 import ChangePasswordPage from '../ChangePasswordPage';
 
 const SECTION_META = {
@@ -65,6 +66,10 @@ export default function ShipperDashboardView({
         onCancel={() => onNavChange && onNavChange('dashboard')}
       />
     );
+  }
+
+  if (activeNav === 'bookings') {
+    return <BookingHistoryView currentUser={currentUser} bookings={bookings} />;
   }
 
   if (activeNav === 'dashboard') {

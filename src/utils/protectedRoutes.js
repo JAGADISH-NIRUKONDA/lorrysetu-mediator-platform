@@ -29,6 +29,11 @@ export const PROTECTED_ROUTE_TABLE = {
     allowedRoles: ['buyer'],
     label: 'Shipments',
   },
+  '/bookings': {
+    tab: 'bookings',
+    allowedRoles: ['buyer'],
+    label: 'Bookings',
+  },
   '/payments': {
     tab: 'payments',
     allowedRoles: ['buyer'],
