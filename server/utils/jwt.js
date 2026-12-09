@@ -104,6 +104,7 @@ export function generateAuthToken(user, options = {}, env = process.env) {
 
 /**
  * Verifies a Bearer JWT token against the configured secret.
+ * Rejects unsigned ("none") algorithms and incomplete payloads.
  */
 export function verifyAuthToken(token, options = {}, env = process.env) {
   const config = resolveJwtConfig(options, env);
@@ -111,7 +112,29 @@ export function verifyAuthToken(token, options = {}, env = process.env) {
     throw new JwtConfigError('JWT signing secret is not configured.');
   }
 
-  return jwt.verify(String(token || ''), config.secret, {
+  const rawToken = typeof token === 'string' ? token.trim() : '';
+  if (!rawToken || rawToken.split('.').length !== 3) {
+    const malformedErr = new Error('Malformed authentication token.');
+    malformedErr.name = 'JsonWebTokenError';
+    throw malformedErr;
+  }
+
+  const payload = jwt.verify(rawToken, config.secret, {
     algorithms: ['HS256'],
   });
+
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    typeof payload.sub !== 'string' ||
+    !payload.sub.trim() ||
+    typeof payload.role !== 'string' ||
+    !payload.role.trim()
+  ) {
+    const claimsErr = new Error('Invalid token claims.');
+    claimsErr.name = 'JsonWebTokenError';
+    throw claimsErr;
+  }
+
+  return payload;
 }

@@ -10,9 +10,11 @@ import {
   User,
   Calculator,
   Search,
+  Building2,
+  UserCheck,
 } from 'lucide-react';
 import { LANGUAGES, t } from '../i18n/translations';
-import { getDashboardRole, getRoleDisplayLabel } from '../utils/authValidation';
+import { getDashboardRole } from '../utils/authValidation';
 
 export default function Header({
   currentUser,
@@ -26,24 +28,37 @@ export default function Header({
   buyerActivityCount,
   sellerListingsCount,
 }) {
-  const role = getDashboardRole(currentUser?.role);
-  const roleDisplayLabel = currentUser?.role
-    ? getRoleDisplayLabel(currentUser.role)
-    : t(lang, 'roleBuyer');
+  const rawRole = currentUser?.role || 'customer';
+  const role = currentUser?.dashboardRole || getDashboardRole(rawRole);
+
+  const roleLabels = {
+    buyer: t(lang, 'roleBuyer'),
+    seller: t(lang, 'roleSeller'),
+    customer: t(lang, 'roleCustomer'),
+    mediator: t(lang, 'roleMediator'),
+    truck_owner: t(lang, 'roleTruckOwner'),
+    driver: t(lang, 'roleDriver'),
+    transport_company: t(lang, 'roleTransportCompany'),
+  };
 
   const roleMeta = {
     buyer: {
-      label: roleDisplayLabel,
+      label: roleLabels[rawRole] || t(lang, 'roleCustomer'),
       cls: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
       icon: ShoppingBag,
     },
     seller: {
-      label: roleDisplayLabel,
+      label: roleLabels[rawRole] || t(lang, 'roleTruckOwner'),
       cls: 'bg-[#F97316]/25 text-orange-200 border-[#F97316]/50',
-      icon: Tag,
+      icon:
+        rawRole === 'transport_company'
+          ? Building2
+          : rawRole === 'driver'
+          ? UserCheck
+          : Tag,
     },
     mediator: {
-      label: roleDisplayLabel,
+      label: roleLabels[rawRole] || t(lang, 'roleMediator'),
       cls: 'bg-[#16A34A]/25 text-emerald-200 border-[#16A34A]/50',
       icon: ClipboardCheck,
     },
