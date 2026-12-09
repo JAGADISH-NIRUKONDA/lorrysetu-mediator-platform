@@ -24,6 +24,7 @@ import {
   normalizePathname,
   pathForTab,
   readRedirectParam,
+  readResetTokenParam,
   resolveRoute,
   sanitizeRedirectPath,
 } from './utils/protectedRoutes';
@@ -381,13 +382,20 @@ export default function App() {
         ? 'signup'
         : resolvedRoute.page === 'forgot_password'
           ? 'forgot'
-          : 'login';
+          : resolvedRoute.page === 'reset_password'
+            ? 'reset'
+            : 'login';
+    const resetToken =
+      resolvedRoute.page === 'reset_password' && typeof window !== 'undefined'
+        ? readResetTokenParam(window.location.search)
+        : '';
 
     return (
       <AuthPage
         lang={lang}
         onLangChange={setLang}
         initialMode={authInitialMode}
+        resetToken={resetToken}
         onForgotPassword={() => navigateTo('/forgot-password')}
         onModeChange={(nextMode) => {
           const target =
@@ -395,10 +403,15 @@ export default function App() {
               ? '/register'
               : nextMode === 'forgot'
                 ? '/forgot-password'
-                : '/login';
+                : nextMode === 'reset'
+                  ? '/reset-password'
+                  : '/login';
           navigateTo(target, {
             replace: true,
-            search: nextMode === 'forgot' ? '' : authRedirectSearch,
+            search:
+              nextMode === 'login' || nextMode === 'signup'
+                ? authRedirectSearch
+                : '',
           });
         }}
       />

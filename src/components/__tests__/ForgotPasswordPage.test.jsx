@@ -32,11 +32,11 @@ describe('PR #60: Forgot Password UI Only', () => {
     fireEvent.click(screen.getByRole('link', { name: /forgot password\?/i }));
 
     expect(
-      await screen.findByRole('heading', { name: /^forgot password$/i })
+      await screen.findByRole('heading', { name: /reset your password/i })
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe('/forgot-password');
 
-    fireEvent.click(screen.getByRole('button', { name: /back to login/i }));
+    fireEvent.click(screen.getByRole('button', { name: /back to sign in/i }));
     expect(
       await screen.findByRole('heading', { name: /welcome back/i })
     ).toBeInTheDocument();

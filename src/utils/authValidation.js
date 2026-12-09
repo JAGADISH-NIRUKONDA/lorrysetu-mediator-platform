@@ -2,6 +2,7 @@
  * Shared authentication validation & role mapping utilities used by both the
  * React frontend and the Express backend.
  */
+import { getPasswordChecks } from './registerValidation.js';
 
 export const REGISTRATION_ROLES = [
   { id: 'customer', label: 'Customer', dashboardRole: 'buyer' },
@@ -166,5 +167,59 @@ export function validateLoginInput(input = {}) {
     errors,
     identifierType,
     normalizedIdentifier,
+  };
+}
+
+export function validateForgotPasswordInput(input = {}) {
+  const email = normalizeEmail(input.email);
+  const errors = {};
+
+  if (!email) {
+    errors.email = 'Please enter your email address.';
+  } else if (!EMAIL_REGEX.test(email)) {
+    errors.email = 'Please enter a valid email address (e.g. name@fleet.in).';
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    normalized: {
+      email,
+    },
+  };
+}
+
+export function validateResetPasswordInput(input = {}) {
+  const token = String(input.token || '').trim();
+  const password = String(input.password || '');
+  const confirmPassword = String(input.confirmPassword || '');
+  const errors = {};
+
+  if (!token || token.length < 16) {
+    errors.token = 'A valid password reset token is required.';
+  }
+
+  const checks = getPasswordChecks(password);
+  if (!password) {
+    errors.password = 'New password is required.';
+  } else if (!checks.minLength) {
+    errors.password = 'Password must be at least 8 characters long.';
+  } else if (!checks.allMet) {
+    errors.password =
+      'Include at least 1 uppercase, 1 lowercase, 1 number, and 1 special character.';
+  }
+
+  if (!confirmPassword) {
+    errors.confirmPassword = 'Please confirm your new password.';
+  } else if (password !== confirmPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    normalized: {
+      token,
+    },
   };
 }

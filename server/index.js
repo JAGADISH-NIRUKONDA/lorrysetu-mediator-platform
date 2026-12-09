@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createDatabase, seedDemoUsersFromEnv } from './db.js';
 import { createApp } from './app.js';
 import { resolveJwtConfig } from './utils/jwt.js';
+import { createEmailService } from './services/emailService.js';
 
 const PORT = Number(process.env.PORT) || 4000;
 const DB_PATH = process.env.DB_PATH || 'server/data/lorrysetu.db';
@@ -13,6 +14,13 @@ if (!jwtConfig.secret) {
   );
 }
 
+const emailService = createEmailService(process.env);
+if (!emailService.isConfigured()) {
+  console.warn(
+    '[LorrySetu Auth] NOTICE: EMAIL_PROVIDER is not configured. Password reset email delivery will safely report unavailable until configured.'
+  );
+}
+
 const db = createDatabase(DB_PATH);
 seedDemoUsersFromEnv(db, process.env);
 
@@ -20,6 +28,9 @@ const app = createApp({
   db,
   jwtSecret: jwtConfig.secret,
   jwtExpiresIn: jwtConfig.expiresIn,
+  resetTokenExpiresIn: process.env.RESET_TOKEN_EXPIRES_IN,
+  appBaseUrl: process.env.APP_BASE_URL,
+  emailService,
   enableRateLimit: true,
 });
 

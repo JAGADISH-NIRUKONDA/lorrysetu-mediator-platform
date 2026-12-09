@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -9,7 +9,8 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
-import { validateLoginField } from '../utils/loginValidation';
+import { requestPasswordReset } from '../services/authApi';
+import { validateForgotPasswordInput } from '../utils/authValidation';
 import { t } from '../i18n/translations';
 
 export default function ForgotPasswordPage({
@@ -25,16 +26,7 @@ export default function ForgotPasswordPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const submitLockRef = useRef(false);
-  const previewTimerRef = useRef(null);
   const emailInputRef = useRef(null);
-
-  useEffect(() => {
-    return () => {
-      if (previewTimerRef.current) {
-        clearTimeout(previewTimerRef.current);
-      }
-    };
-  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -43,44 +35,49 @@ export default function ForgotPasswordPage({
     setErrorMessage('');
     setSuccessMessage('');
 
-    const emailCheck = validateLoginField('email', email);
-    if (emailCheck.error) {
-      setFieldError(t(lang, emailCheck.errorKey) || emailCheck.error);
+    const validation = validateForgotPasswordInput({ email });
+    if (!validation.valid) {
+      const msg =
+        validation.normalized.email === ''
+          ? t(lang, 'authLoginEmailRequired')
+          : t(lang, 'authLoginEmailInvalid');
+      setFieldError(msg);
       if (emailInputRef.current) {
         emailInputRef.current.focus();
       }
       return;
     }
 
-    const cleanEmail = email.trim().toLowerCase();
     setFieldError('');
     submitLockRef.current = true;
     setIsSubmitting(true);
 
-    if (typeof onSubmitResetRequest === 'function') {
-      try {
-        const res = await onSubmitResetRequest(cleanEmail);
+    try {
+      if (typeof onSubmitResetRequest === 'function') {
+        const res = await onSubmitResetRequest(validation.normalized.email);
         if (res && res.ok === false) {
           setErrorMessage(res.error || t(lang, 'authForgotError'));
         } else {
           setSuccessMessage((res && res.message) || t(lang, 'authForgotSuccess'));
         }
-      } catch (err) {
-        setErrorMessage(
-          (err && err.message) || t(lang, 'authForgotError')
-        );
-      } finally {
-        submitLockRef.current = false;
-        setIsSubmitting(false);
+        return;
       }
-      return;
-    }
 
-    previewTimerRef.current = setTimeout(() => {
+      const res = await requestPasswordReset({ email: validation.normalized.email });
+      if (!res.ok) {
+        if (res.fieldErrors?.email) {
+          setFieldError(res.fieldErrors.email);
+        }
+        setErrorMessage(res.error || t(lang, 'authForgotError'));
+      } else {
+        setSuccessMessage(t(lang, 'authForgotSuccess') || res.message);
+      }
+    } catch (err) {
+      setErrorMessage((err && err.message) || t(lang, 'authForgotError'));
+    } finally {
       submitLockRef.current = false;
       setIsSubmitting(false);
-      setSuccessMessage(t(lang, 'authForgotSuccess'));
-    }, 120);
+    }
   };
 
   const cardBody = (

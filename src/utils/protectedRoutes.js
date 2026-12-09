@@ -1,6 +1,12 @@
 import { getDashboardRole } from './authValidation';
 
-export const PUBLIC_PATHS = new Set(['/', '/login', '/register', '/forgot-password']);
+export const PUBLIC_PATHS = new Set([
+  '/',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+]);
 
 export const PROTECTED_ROUTE_TABLE = {
   '/dashboard': {
@@ -125,6 +131,9 @@ export function resolveRoute(pathname) {
   if (clean === '/forgot-password') {
     return { type: 'public', page: 'forgot_password', path: '/forgot-password' };
   }
+  if (clean === '/reset-password') {
+    return { type: 'public', page: 'reset_password', path: '/reset-password' };
+  }
 
   const protectedMatch = PROTECTED_ROUTE_TABLE[clean];
   if (protectedMatch) {
@@ -166,5 +175,15 @@ export function readRedirectParam(search = '') {
     return sanitizeRedirectPath(params.get('redirect'));
   } catch {
     return null;
+  }
+}
+
+export function readResetTokenParam(search = '') {
+  try {
+    const params = new URLSearchParams(search);
+    const token = String(params.get('token') || '').trim();
+    return token || '';
+  } catch {
+    return '';
   }
 }

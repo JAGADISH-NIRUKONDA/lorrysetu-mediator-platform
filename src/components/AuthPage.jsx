@@ -26,6 +26,7 @@ import {
   validateRegistrationInput,
 } from '../utils/authValidation';
 import ForgotPasswordPage from './ForgotPasswordPage';
+import ResetPasswordPage from './ResetPasswordPage';
 
 const REMEMBER_EMAIL_KEY = 'lorrysetu_remembered_email_v1';
 
@@ -49,6 +50,7 @@ export default function AuthPage({
   lang,
   onLangChange,
   initialMode = 'login',
+  resetToken = '',
   onModeChange,
   onForgotPassword,
 }) {
@@ -472,6 +474,14 @@ export default function AuthPage({
                 embedded
                 lang={lang}
                 onBackToLogin={() => switchMode('login')}
+              />
+            ) : mode === 'reset' ? (
+              <ResetPasswordPage
+                embedded
+                lang={lang}
+                initialToken={resetToken}
+                onBackToLogin={() => switchMode('login')}
+                onRequestNewReset={() => switchMode('forgot')}
               />
             ) : mode === 'login' ? (
               <div className="auth-fade-in space-y-5">
