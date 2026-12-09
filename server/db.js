@@ -109,6 +109,22 @@ export function createDatabase(dbPath = 'server/data/lorrysetu.db') {
     );
   `);
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id
+      ON password_reset_tokens(user_id);
+    CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at
+      ON password_reset_tokens(expires_at);
+  `);
+
   // Idempotent migration for pre-existing DB files missing the status column
   const columns = db.prepare('PRAGMA table_info(users)').all();
   if (!columns.some((col) => col.name === 'status')) {
@@ -116,6 +132,131 @@ export function createDatabase(dbPath = 'server/data/lorrysetu.db') {
   }
 
   return db;
+}
+
+export function hashResetToken(rawToken) {
+  return crypto
+    .createHash('sha256')
+    .update(String(rawToken || ''))
+    .digest('hex');
+}
+
+export function createPasswordResetToken(
+  db,
+  { id, userId, tokenHash, expiresAt, now = new Date() }
+) {
+  const tokenId = id || `RST-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const nowIso = now instanceof Date ? now.toISOString() : String(now);
+  const expiresIso =
+    expiresAt instanceof Date ? expiresAt.toISOString() : String(expiresAt);
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare(
+      'UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL'
+    ).run(nowIso, String(userId));
+
+    db.prepare(
+      `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(tokenId, String(userId), String(tokenHash), expiresIso, nowIso);
+
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Ignore rollback errors
+    }
+    throw err;
+  }
+
+  return findPasswordResetTokenByHash(db, tokenHash);
+}
+
+export function findPasswordResetTokenByHash(db, tokenHash) {
+  if (!tokenHash) return null;
+  return (
+    db
+      .prepare('SELECT * FROM password_reset_tokens WHERE token_hash = ?')
+      .get(String(tokenHash)) || null
+  );
+}
+
+/**
+ * Atomically verifies an unused, unexpired reset token, consumes it,
+ * invalidates any sibling tokens for the user, and updates users.password_hash.
+ */
+export function resetUserPasswordWithToken(
+  db,
+  { tokenHash, passwordHash, now = new Date() }
+) {
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const nowMs = nowDate.getTime();
+  const nowIso = nowDate.toISOString();
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const tokenRow = db
+      .prepare('SELECT * FROM password_reset_tokens WHERE token_hash = ?')
+      .get(String(tokenHash || ''));
+
+    if (!tokenRow) {
+      db.exec('ROLLBACK');
+      return { ok: false, reason: 'invalid' };
+    }
+
+    if (tokenRow.used_at !== null) {
+      db.exec('ROLLBACK');
+      return { ok: false, reason: 'used' };
+    }
+
+    const expiresMs = Date.parse(tokenRow.expires_at);
+    if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) {
+      db.exec('ROLLBACK');
+      return { ok: false, reason: 'expired' };
+    }
+
+    const userRow = findUserById(db, tokenRow.user_id);
+    if (!userRow || (userRow.status || USER_STATUS.ACTIVE) !== USER_STATUS.ACTIVE) {
+      db.exec('ROLLBACK');
+      return { ok: false, reason: 'inactive' };
+    }
+
+    const consume = db
+      .prepare(
+        'UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL'
+      )
+      .run(nowIso, tokenRow.id);
+
+    if (consume.changes !== 1) {
+      db.exec('ROLLBACK');
+      return { ok: false, reason: 'used' };
+    }
+
+    db.prepare(
+      'UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL'
+    ).run(nowIso, tokenRow.user_id);
+
+    db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
+      passwordHash,
+      nowIso,
+      tokenRow.user_id
+    );
+
+    db.exec('COMMIT');
+    return {
+      ok: true,
+      user: toSafeUser(findUserById(db, tokenRow.user_id)),
+    };
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Ignore rollback errors
+    }
+    throw err;
+  }
 }
 
 export function findUserByEmail(db, email) {

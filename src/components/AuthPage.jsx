@@ -25,6 +25,8 @@ import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authValidation';
+import ForgotPasswordPage from './ForgotPasswordPage';
+import ResetPasswordPage from './ResetPasswordPage';
 
 const REMEMBER_EMAIL_KEY = 'lorrysetu_remembered_email_v1';
 
@@ -48,7 +50,9 @@ export default function AuthPage({
   lang,
   onLangChange,
   initialMode = 'login',
+  resetToken = '',
   onModeChange,
+  onForgotPassword,
 }) {
   const {
     login,
@@ -465,7 +469,21 @@ export default function AuthPage({
               </div>
             )}
 
-            {mode === 'login' ? (
+            {mode === 'forgot' ? (
+              <ForgotPasswordPage
+                embedded
+                lang={lang}
+                onBackToLogin={() => switchMode('login')}
+              />
+            ) : mode === 'reset' ? (
+              <ResetPasswordPage
+                embedded
+                lang={lang}
+                initialToken={resetToken}
+                onBackToLogin={() => switchMode('login')}
+                onRequestNewReset={() => switchMode('forgot')}
+              />
+            ) : mode === 'login' ? (
               <div className="auth-fade-in space-y-5">
                 <div>
                   <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#1E293B]">
@@ -486,7 +504,20 @@ export default function AuthPage({
                         className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5"
                         aria-hidden="true"
                       />
-                      <span>{t(lang, 'authForgotPasswordHint')}</span>
+                      <div className="space-y-1.5">
+                        <p>{t(lang, 'authForgotPasswordHint')}</p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onForgotPassword
+                              ? onForgotPassword()
+                              : switchMode('forgot')
+                          }
+                          className="text-xs font-extrabold text-[#F97316] hover:text-[#EA580C] underline underline-offset-4 cursor-pointer"
+                        >
+                          {t(lang, 'authResetViaEmailLink')}
+                        </button>
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -637,7 +668,11 @@ export default function AuthPage({
                       href="#forgot-password"
                       onClick={(e) => {
                         e.preventDefault();
-                        setShowForgotHelp((prev) => !prev);
+                        if (onForgotPassword) {
+                          onForgotPassword();
+                        } else {
+                          setShowForgotHelp((prev) => !prev);
+                        }
                       }}
                       className="text-xs sm:text-sm font-bold text-[#F97316] hover:text-[#EA580C] underline-offset-4 hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] rounded px-1"
                     >

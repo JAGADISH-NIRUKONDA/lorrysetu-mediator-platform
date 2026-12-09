@@ -228,3 +228,134 @@ export async function registerUser({
     user: data?.user || null,
   };
 }
+
+/**
+ * Requests a password reset link via POST /api/auth/forgot-password.
+ *
+ * @param {{ email: string }} payload
+ * @returns {Promise<{
+ *   ok: boolean,
+ *   status: number,
+ *   message?: string,
+ *   error?: string,
+ *   fieldErrors?: Record<string, string>
+ * }>}
+ */
+export async function requestPasswordReset({ email }) {
+  const endpoint = `${getApiBaseUrl()}/api/auth/forgot-password`;
+  const cleanEmail = String(email || '').trim().toLowerCase();
+
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error:
+        'Unable to reach the authentication server. Please check your network connection and try again.',
+      fieldErrors: {},
+    };
+  }
+
+  const data = await parseJsonSafely(response);
+
+  if (!response.ok || data?.ok === false) {
+    const serverFallback =
+      response.status >= 500
+        ? 'Password reset service is currently unavailable. Please try again later.'
+        : 'Unable to process password reset request. Please check your email and try again.';
+
+    return {
+      ok: false,
+      status: response.status,
+      error: data?.error || data?.message || serverFallback,
+      fieldErrors:
+        data?.fieldErrors && typeof data.fieldErrors === 'object'
+          ? data.fieldErrors
+          : {},
+    };
+  }
+
+  return {
+    ok: true,
+    status: response.status,
+    message:
+      data?.message ||
+      'If an account matches this email address, password reset instructions have been sent.',
+  };
+}
+
+/**
+ * Resets a user password using a reset token via POST /api/auth/reset-password.
+ *
+ * @param {{ token: string, password: string, confirmPassword: string }} payload
+ * @returns {Promise<{
+ *   ok: boolean,
+ *   status: number,
+ *   message?: string,
+ *   error?: string,
+ *   fieldErrors?: Record<string, string>
+ * }>}
+ */
+export async function resetPassword({ token, password, confirmPassword }) {
+  const endpoint = `${getApiBaseUrl()}/api/auth/reset-password`;
+
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        token: String(token || '').trim(),
+        password: String(password || ''),
+        confirmPassword: String(confirmPassword || ''),
+      }),
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error:
+        'Unable to reach the authentication server. Please check your network connection and try again.',
+      fieldErrors: {},
+    };
+  }
+
+  const data = await parseJsonSafely(response);
+
+  if (!response.ok || data?.ok === false) {
+    const serverFallback =
+      response.status >= 500
+        ? 'Server error while resetting password. Please try again shortly.'
+        : 'Unable to reset password. The link may be invalid or expired.';
+
+    return {
+      ok: false,
+      status: response.status,
+      error: data?.error || data?.message || serverFallback,
+      fieldErrors:
+        data?.fieldErrors && typeof data.fieldErrors === 'object'
+          ? data.fieldErrors
+          : {},
+    };
+  }
+
+  return {
+    ok: true,
+    status: response.status,
+    message:
+      data?.message ||
+      'Your password has been reset successfully. You can now sign in with your new password.',
+  };
+}
