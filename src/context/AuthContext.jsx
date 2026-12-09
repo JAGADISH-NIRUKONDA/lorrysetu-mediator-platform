@@ -287,6 +287,7 @@ export function AuthProvider({ children }) {
     return {
       ok: true,
       status: res.status,
+      token: res.token || null,
       user: safeUser,
       message: res.message || 'Registration successful!',
     };

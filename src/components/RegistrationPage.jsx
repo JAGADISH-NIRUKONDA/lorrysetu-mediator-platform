@@ -139,6 +139,8 @@ export default function RegistrationPage({
         return;
       }
 
+      setPassword('');
+      setConfirmPassword('');
       if (onRegisterSuccess) {
         onRegisterSuccess(res.user);
       }

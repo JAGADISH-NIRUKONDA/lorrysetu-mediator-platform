@@ -166,8 +166,22 @@ export default function AuthPage({
         setFieldErrors(res.fieldErrors || {});
         setErrorMessage(res.error || t(lang, 'authDuplicateUser'));
       } else {
+        // Clear sensitive form inputs (never retain plain-text passwords)
+        setFullName('');
+        setEmail('');
+        setMobile('');
+        setSignupPassword('');
+        setConfirmPassword('');
+        setFieldErrors({});
+        setIdentifier(validation.normalized.email);
+        setPassword('');
+        if (!res.token) {
+          switchMode('login');
+        }
         setSuccessMessage(
-          res.message || 'Registration successful! Welcome to LorrySetu.'
+          res.message ||
+            t(lang, 'authRegisterSuccess') ||
+            'Registration successful! Welcome to LorrySetu.'
         );
       }
     } finally {
@@ -553,7 +567,10 @@ export default function AuthPage({
                     }`}
                   />
                   {fieldErrors.fullName && (
-                    <p className="mt-1 text-xs font-bold text-red-600">
+                    <p
+                      id="signup-fullname-error"
+                      className="mt-1 text-xs font-bold text-red-600"
+                    >
                       {fieldErrors.fullName}
                     </p>
                   )}
@@ -577,6 +594,10 @@ export default function AuthPage({
                         setEmail(e.target.value);
                         clearFieldError('email');
                       }}
+                      aria-invalid={Boolean(fieldErrors.email)}
+                      aria-describedby={
+                        fieldErrors.email ? 'signup-email-error' : undefined
+                      }
                       placeholder="name@fleet.in"
                       className={`w-full px-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
                         fieldErrors.email
@@ -585,7 +606,10 @@ export default function AuthPage({
                       }`}
                     />
                     {fieldErrors.email && (
-                      <p className="mt-1 text-xs font-bold text-red-600">
+                      <p
+                        id="signup-email-error"
+                        className="mt-1 text-xs font-bold text-red-600"
+                      >
                         {fieldErrors.email}
                       </p>
                     )}
@@ -608,6 +632,10 @@ export default function AuthPage({
                         setMobile(e.target.value);
                         clearFieldError('mobile');
                       }}
+                      aria-invalid={Boolean(fieldErrors.mobile)}
+                      aria-describedby={
+                        fieldErrors.mobile ? 'signup-mobile-error' : undefined
+                      }
                       placeholder="9848012345"
                       className={`w-full px-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
                         fieldErrors.mobile
@@ -616,7 +644,10 @@ export default function AuthPage({
                       }`}
                     />
                     {fieldErrors.mobile && (
-                      <p className="mt-1 text-xs font-bold text-red-600">
+                      <p
+                        id="signup-mobile-error"
+                        className="mt-1 text-xs font-bold text-red-600"
+                      >
                         {fieldErrors.mobile}
                       </p>
                     )}
