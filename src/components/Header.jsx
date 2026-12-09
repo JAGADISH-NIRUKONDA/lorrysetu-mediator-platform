@@ -201,6 +201,21 @@ export default function Header({
               })}
             </div>
 
+            {/* Account Settings Button */}
+            <button
+              type="button"
+              onClick={() => onTabChange('account_settings')}
+              data-testid="header-account-settings-btn"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border font-bold text-xs sm:text-sm transition-colors cursor-pointer ${
+                activeTab === 'account_settings'
+                  ? 'bg-[#F97316] border-[#F97316] text-white'
+                  : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-100'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{t(lang, 'navAccountSettings')}</span>
+            </button>
+
             {/* Logout Button */}
             <button
               type="button"

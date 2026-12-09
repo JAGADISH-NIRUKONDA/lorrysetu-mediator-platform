@@ -223,3 +223,38 @@ export function validateResetPasswordInput(input = {}) {
     },
   };
 }
+
+export function validateChangePasswordInput(input = {}) {
+  const currentPassword = String(input.currentPassword || '');
+  const newPassword = String(input.newPassword || '');
+  const confirmPassword = String(input.confirmPassword || '');
+  const errors = {};
+
+  if (!currentPassword.trim()) {
+    errors.currentPassword = 'Current password is required.';
+  }
+
+  const checks = getPasswordChecks(newPassword);
+  if (!newPassword) {
+    errors.newPassword = 'New password is required.';
+  } else if (!checks.minLength) {
+    errors.newPassword = 'Password must be at least 8 characters long.';
+  } else if (!checks.allMet) {
+    errors.newPassword =
+      'Include at least 1 uppercase, 1 lowercase, 1 number, and 1 special character.';
+  } else if (currentPassword && newPassword === currentPassword) {
+    errors.newPassword =
+      'New password must be different from your current password.';
+  }
+
+  if (!confirmPassword) {
+    errors.confirmPassword = 'Please confirm your new password.';
+  } else if (newPassword !== confirmPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}

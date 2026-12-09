@@ -15,6 +15,7 @@ import { SearchFilterPreview } from './components/SearchFilterBar';
 import ToastNotification from './components/ToastNotification';
 import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
+import ChangePasswordPage from './components/ChangePasswordPage';
 import { useAuth } from './context/AuthContext';
 import { getDashboardRole } from './utils/authValidation';
 import {
@@ -600,6 +601,20 @@ export default function App() {
 
         {/* Shared Testable Tab: Load & Lorry Search & Filter Preview */}
         {activeTab === 'search_filter_preview' && <SearchFilterPreview />}
+
+        {/* Shared Authenticated Screen: Account Settings & Change Password */}
+        {activeTab === 'account_settings' && (
+          <ChangePasswordPage
+            lang={lang}
+            currentUser={currentUser}
+            onBack={() =>
+              handleTabChange(defaultTabForRole(currentUser?.role || 'seller'))
+            }
+            onCancel={() =>
+              handleTabChange(defaultTabForRole(currentUser?.role || 'seller'))
+            }
+          />
+        )}
       </main>
 
       {/* Footer */}

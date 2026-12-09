@@ -79,6 +79,11 @@ export const PROTECTED_ROUTE_TABLE = {
     allowedRoles: ['buyer', 'seller', 'mediator'],
     label: 'Search & Filter',
   },
+  '/settings': {
+    tab: 'account_settings',
+    allowedRoles: ['buyer', 'seller', 'mediator'],
+    label: 'Account Settings',
+  },
 };
 
 export function normalizePathname(pathname) {
@@ -105,6 +110,7 @@ export function pathForTab(tab, role) {
   const dashboardRole = getDashboardRole(role);
   if (tab === 'fare_calculator') return '/fare-calculator';
   if (tab === 'search_filter_preview') return '/search-filter';
+  if (tab === 'account_settings') return '/settings';
   if (dashboardRole === 'mediator' && tab === 'marketplace') {
     return '/mediator/marketplace';
   }
