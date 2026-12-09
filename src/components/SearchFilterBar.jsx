@@ -15,6 +15,9 @@ import { useListingFilter } from '../hooks/useListingFilter';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
+import ActivityFeedPanel from './ActivityFeedPanel';
+import BookingDetailDrawer from './BookingDetailDrawer';
+import MediatorStatsBar from './MediatorStatsBar';
 import TripStatusTracker from './TripStatusTracker';
 
 /**
@@ -226,6 +229,17 @@ export function SearchFilterPreview() {
   const { lorries, loads, bookings } = useMediator();
   const [datasetMode, setDatasetMode] = useState('loads');
   const [matchingLoad, setMatchingLoad] = useState(null);
+  const [selectedBookingRef, setSelectedBookingRef] = useState(null);
+
+  const selectedBooking = selectedBookingRef
+    ? bookings.find((b) => b.bookingRef === selectedBookingRef) || null
+    : null;
+  const selectedBookingLorry = selectedBooking
+    ? lorries.find((l) => l.id === selectedBooking.lorryId) || null
+    : null;
+  const selectedBookingLoad = selectedBooking
+    ? loads.find((l) => l.id === selectedBooking.loadId) || null
+    : null;
 
   const activeDataset = datasetMode === 'lorries' ? lorries : loads;
   const { filters, setFilter, resetFilters, filteredListings } =
@@ -270,6 +284,8 @@ export function SearchFilterPreview() {
           </button>
         </div>
       </section>
+
+      <MediatorStatsBar />
 
       <SearchFilterBar
         filters={filters}
@@ -330,16 +346,31 @@ export function SearchFilterPreview() {
           </div>
           <div className="space-y-4">
             {bookings.map((b) => (
-              <TripStatusTracker key={b.bookingRef} booking={b} />
+              <TripStatusTracker
+                key={b.bookingRef}
+                booking={b}
+                onViewDetails={() => setSelectedBookingRef(b.bookingRef)}
+              />
             ))}
           </div>
         </section>
       )}
 
+      <ActivityFeedPanel defaultOpen={false} />
+
       {matchingLoad && (
         <MatchModal
           load={matchingLoad}
           onClose={() => setMatchingLoad(null)}
+        />
+      )}
+
+      {selectedBooking && (
+        <BookingDetailDrawer
+          booking={selectedBooking}
+          lorry={selectedBookingLorry}
+          load={selectedBookingLoad}
+          onClose={() => setSelectedBookingRef(null)}
         />
       )}
     </div>
