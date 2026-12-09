@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Mail,
   Lock,
@@ -30,8 +30,8 @@ export default function LoginPage({
   onSwitchToRegister,
   embedded = false,
 }) {
-  const { login } = useAuth();
-  const submitTimerRef = useRef(null);
+  const { login, sessionNotice, clearSessionNotice } = useAuth();
+  const submitLockRef = useRef(false);
 
   const [email, setEmail] = useState(() => loadRememberedEmail());
   const [password, setPassword] = useState('');
@@ -40,16 +40,8 @@ export default function LoginPage({
   const [showForgotHelp, setShowForgotHelp] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState({});
-  const [authErrorKey, setAuthErrorKey] = useState('');
+  const [authError, setAuthError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (submitTimerRef.current) {
-        clearTimeout(submitTimerRef.current);
-      }
-    };
-  }, []);
 
   const clearFieldError = (field) => {
     setFieldErrors((prev) => {
@@ -89,11 +81,12 @@ export default function LoginPage({
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (submitLockRef.current || isSubmitting) return;
 
-    setAuthErrorKey('');
+    setAuthError('');
+    if (clearSessionNotice) clearSessionNotice();
     const errors = validateFields();
 
     if (Object.keys(errors).length > 0) {
@@ -103,18 +96,25 @@ export default function LoginPage({
 
     setFieldErrors({});
     const cleanEmail = email.trim().toLowerCase();
+    submitLockRef.current = true;
     setIsSubmitting(true);
 
-    submitTimerRef.current = setTimeout(() => {
-      const res = login({ identifier: cleanEmail, password });
-      setIsSubmitting(false);
+    try {
+      const res = await login({ identifier: cleanEmail, password });
       if (res.ok) {
         persistRememberedEmail(cleanEmail);
+        setPassword('');
       } else {
-        setAuthErrorKey(res.errorKey || 'authInvalidCredentials');
+        setFieldErrors(res.fieldErrors || {});
+        setAuthError(res.error || t(lang, 'authInvalidCredentials'));
       }
-    }, 220);
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
+
+  const visibleError = authError || sessionNotice;
 
   const formCard = (
     <div className="auth-fade-in space-y-5">
@@ -127,13 +127,13 @@ export default function LoginPage({
         </p>
       </div>
 
-      {authErrorKey && (
+      {visibleError && (
         <div
           role="alert"
           className="auth-fade-in p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-bold flex items-start gap-2.5"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{t(lang, authErrorKey)}</span>
+          <span>{visibleError}</span>
         </div>
       )}
 
@@ -181,10 +181,11 @@ export default function LoginPage({
               type="email"
               autoComplete="email"
               value={email}
+              disabled={isSubmitting}
               onChange={(e) => {
                 setEmail(e.target.value);
                 clearFieldError('email');
-                if (authErrorKey) setAuthErrorKey('');
+                if (authError) setAuthError('');
               }}
               placeholder={t(lang, 'authEmailPlaceholder')}
               aria-invalid={Boolean(fieldErrors.email)}
@@ -229,10 +230,11 @@ export default function LoginPage({
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
+              disabled={isSubmitting}
               onChange={(e) => {
                 setPassword(e.target.value);
                 clearFieldError('password');
-                if (authErrorKey) setAuthErrorKey('');
+                if (authError) setAuthError('');
               }}
               placeholder="••••••••"
               aria-invalid={Boolean(fieldErrors.password)}
@@ -254,6 +256,7 @@ export default function LoginPage({
                   : t(lang, 'authShowPassword')
               }
               aria-pressed={showPassword}
+              aria-controls="login-password"
               className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-[#1E293B] hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]"
             >
               {showPassword ? (
