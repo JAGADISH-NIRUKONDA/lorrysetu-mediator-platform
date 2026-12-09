@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   User,
   Mail,
@@ -14,13 +14,17 @@ import {
   ShieldCheck,
   ArrowRight,
   Loader2,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { t } from '../i18n/translations';
+import { REGISTRATION_ROLES } from '../utils/authValidation';
 import {
-  REGISTRATION_ROLES,
-  validateRegistrationInput,
-} from '../utils/authValidation';
+  getPasswordChecks,
+  normalizeIndianMobile,
+  VALID_REGISTRATION_ROLES,
+  validateRegistrationField,
+} from '../utils/registerValidation';
 
 const ROLE_LABEL_KEYS = {
   customer: 'roleCustomer',
@@ -29,6 +33,11 @@ const ROLE_LABEL_KEYS = {
   driver: 'roleDriver',
   transport_company: 'roleTransportCompany',
 };
+
+const ALLOWED_ROLE_SET = new Set([
+  ...VALID_REGISTRATION_ROLES,
+  ...REGISTRATION_ROLES.map((r) => r.id),
+]);
 
 export default function RegistrationPage({
   lang = 'en',
@@ -53,6 +62,15 @@ export default function RegistrationPage({
   const [fieldErrors, setFieldErrors] = useState({});
   const submitLockRef = useRef(false);
 
+  const passwordChecks = useMemo(() => getPasswordChecks(password), [password]);
+  const passwordRequirements = [
+    { key: 'pwdReqLength', met: passwordChecks.minLength },
+    { key: 'pwdReqUpper', met: passwordChecks.hasUppercase },
+    { key: 'pwdReqLower', met: passwordChecks.hasLowercase },
+    { key: 'pwdReqNumber', met: passwordChecks.hasNumber },
+    { key: 'pwdReqSpecial', met: passwordChecks.hasSpecialChar },
+  ];
+
   const clearFieldError = (field) => {
     setFieldErrors((prev) => {
       if (!prev[field]) return prev;
@@ -62,23 +80,42 @@ export default function RegistrationPage({
     });
   };
 
+  const validateForm = () => {
+    const errors = {};
+    for (const field of ['fullName', 'email', 'mobile', 'password', 'confirmPassword']) {
+      const val =
+        field === 'fullName'
+          ? fullName
+          : field === 'email'
+            ? email
+            : field === 'mobile'
+              ? mobile
+              : field === 'password'
+                ? password
+                : confirmPassword;
+      const res = validateRegistrationField(field, val, { password });
+      if (res.error) {
+        errors[field] = t(lang, res.errorKey) || res.error;
+      }
+    }
+
+    const cleanRole = String(role || '').trim().toLowerCase();
+    if (!ALLOWED_ROLE_SET.has(cleanRole)) {
+      errors.role = t(lang, 'errRoleRequired');
+    }
+
+    return errors;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitLockRef.current || isSubmitting) return;
 
     setErrorMsg('');
-    const validation = validateRegistrationInput({
-      fullName,
-      email,
-      mobile,
-      password,
-      confirmPassword,
-      role,
-    });
-
-    if (!validation.valid) {
-      setFieldErrors(validation.errors);
-      setErrorMsg(Object.values(validation.errors)[0] || '');
+    const errors = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setErrorMsg(Object.values(errors)[0] || '');
       return;
     }
 
@@ -86,13 +123,14 @@ export default function RegistrationPage({
     submitLockRef.current = true;
     setIsSubmitting(true);
     try {
+      const mobileNorm = normalizeIndianMobile(mobile);
       const res = await signup({
-        fullName: validation.normalized.fullName,
-        email: validation.normalized.email,
-        mobile: validation.normalized.mobile,
+        fullName: fullName.trim(),
+        email: email.trim().toLowerCase(),
+        mobile: mobileNorm.normalized,
         password,
         confirmPassword,
-        role: validation.normalized.role,
+        role: String(role || '').trim().toLowerCase(),
       });
 
       if (!res.ok) {
@@ -154,6 +192,8 @@ export default function RegistrationPage({
                 clearFieldError('fullName');
               }}
               placeholder="e.g. Srinivas Transport"
+              aria-invalid={Boolean(fieldErrors.fullName)}
+              aria-describedby={fieldErrors.fullName ? 'reg-fullname-error' : undefined}
               className={`w-full pl-10 pr-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] bg-white transition-colors ${
                 fieldErrors.fullName
                   ? 'border-red-400 focus:border-red-500'
@@ -162,7 +202,11 @@ export default function RegistrationPage({
             />
           </div>
           {fieldErrors.fullName && (
-            <p className="mt-1 text-xs font-bold text-red-600">
+            <p
+              id="reg-fullname-error"
+              role="alert"
+              className="mt-1 text-xs font-bold text-red-600"
+            >
               {fieldErrors.fullName}
             </p>
           )}
@@ -191,6 +235,8 @@ export default function RegistrationPage({
                   clearFieldError('email');
                 }}
                 placeholder="e.g. name@fleet.in"
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'reg-email-error' : undefined}
                 className={`w-full pl-10 pr-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] bg-white transition-colors ${
                   fieldErrors.email
                     ? 'border-red-400 focus:border-red-500'
@@ -199,7 +245,11 @@ export default function RegistrationPage({
               />
             </div>
             {fieldErrors.email && (
-              <p className="mt-1 text-xs font-bold text-red-600">
+              <p
+                id="reg-email-error"
+                role="alert"
+                className="mt-1 text-xs font-bold text-red-600"
+              >
                 {fieldErrors.email}
               </p>
             )}
@@ -226,6 +276,8 @@ export default function RegistrationPage({
                   clearFieldError('mobile');
                 }}
                 placeholder="e.g. +91 98480 12345"
+                aria-invalid={Boolean(fieldErrors.mobile)}
+                aria-describedby={fieldErrors.mobile ? 'reg-mobile-error' : undefined}
                 className={`w-full pl-10 pr-4 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] bg-white transition-colors ${
                   fieldErrors.mobile
                     ? 'border-red-400 focus:border-red-500'
@@ -234,7 +286,11 @@ export default function RegistrationPage({
               />
             </div>
             {fieldErrors.mobile && (
-              <p className="mt-1 text-xs font-bold text-red-600">
+              <p
+                id="reg-mobile-error"
+                role="alert"
+                className="mt-1 text-xs font-bold text-red-600"
+              >
                 {fieldErrors.mobile}
               </p>
             )}
@@ -259,6 +315,8 @@ export default function RegistrationPage({
                 setRole(e.target.value);
                 clearFieldError('role');
               }}
+              aria-invalid={Boolean(fieldErrors.role)}
+              aria-describedby={fieldErrors.role ? 'reg-role-error' : undefined}
               className="w-full appearance-none pl-10 pr-10 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B] bg-white cursor-pointer transition-colors"
             >
               {REGISTRATION_ROLES.map((opt) => (
@@ -270,7 +328,11 @@ export default function RegistrationPage({
             <ChevronDown className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
           {fieldErrors.role && (
-            <p className="mt-1 text-xs font-bold text-red-600">
+            <p
+              id="reg-role-error"
+              role="alert"
+              className="mt-1 text-xs font-bold text-red-600"
+            >
               {fieldErrors.role}
             </p>
           )}
@@ -296,10 +358,18 @@ export default function RegistrationPage({
                 minLength={8}
                 value={password}
                 onChange={(e) => {
-                  setPassword(e.target.value);
+                  const nextVal = e.target.value;
+                  setPassword(nextVal);
                   clearFieldError('password');
+                  if (confirmPassword && nextVal === confirmPassword) {
+                    clearFieldError('confirmPassword');
+                  }
                 }}
-                placeholder="Min 8 chars, letters & number"
+                placeholder="Min 8 chars"
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={
+                  fieldErrors.password ? 'reg-password-error' : 'reg-password-hints'
+                }
                 className={`w-full pl-10 pr-11 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] bg-white transition-colors ${
                   fieldErrors.password
                     ? 'border-red-400 focus:border-red-500'
@@ -321,7 +391,11 @@ export default function RegistrationPage({
               </button>
             </div>
             {fieldErrors.password && (
-              <p className="mt-1 text-xs font-bold text-red-600">
+              <p
+                id="reg-password-error"
+                role="alert"
+                className="mt-1 text-xs font-bold text-red-600"
+              >
                 {fieldErrors.password}
               </p>
             )}
@@ -349,6 +423,10 @@ export default function RegistrationPage({
                   clearFieldError('confirmPassword');
                 }}
                 placeholder="Re-enter password"
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                aria-describedby={
+                  fieldErrors.confirmPassword ? 'reg-confirm-password-error' : undefined
+                }
                 className={`w-full pl-10 pr-11 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] bg-white transition-colors ${
                   fieldErrors.confirmPassword
                     ? 'border-red-400 focus:border-red-500'
@@ -374,11 +452,36 @@ export default function RegistrationPage({
               </button>
             </div>
             {fieldErrors.confirmPassword && (
-              <p className="mt-1 text-xs font-bold text-red-600">
+              <p
+                id="reg-confirm-password-error"
+                role="alert"
+                className="mt-1 text-xs font-bold text-red-600"
+              >
                 {fieldErrors.confirmPassword}
               </p>
             )}
           </div>
+        </div>
+
+        {/* Live Password Strength Requirements */}
+        <div
+          id="reg-password-hints"
+          className="flex flex-wrap gap-1.5"
+          aria-live="polite"
+        >
+          {passwordRequirements.map((req) => (
+            <span
+              key={req.key}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors ${
+                req.met
+                  ? 'bg-emerald-50 border-emerald-200 text-[#16A34A]'
+                  : 'bg-slate-50 border-slate-200 text-slate-500'
+              }`}
+            >
+              {req.met && <Check className="w-3 h-3 shrink-0" />}
+              <span>{t(lang, req.key)}</span>
+            </span>
+          ))}
         </div>
 
         {/* Register CTA */}

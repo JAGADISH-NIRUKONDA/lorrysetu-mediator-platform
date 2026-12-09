@@ -55,7 +55,7 @@ describe('PR #51: RegistrationPage UI & Backend Signup Integration', () => {
     expect(onSwitchToLogin).toHaveBeenCalledTimes(1);
   });
 
-  it('validates fields and submits registration payload through AuthContext signup', async () => {
+  it('prevents submission on invalid inputs, clears errors when corrected, and submits with valid data', async () => {
     const onRegisterSuccess = vi.fn();
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: true,
@@ -80,9 +80,47 @@ describe('PR #51: RegistrationPage UI & Backend Signup Integration', () => {
       </AuthProvider>
     );
 
+    // Submitting invalid form blocks API call and displays inline field errors
+    fireEvent.change(screen.getByLabelText(/^Full Name$/i), {
+      target: { value: 'Jo' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
+      target: { value: 'bad-email' },
+    });
+    fireEvent.change(screen.getByLabelText(/mobile number/i), {
+      target: { value: '12345' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: 'Password1' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Confirm Password$/i), {
+      target: { value: 'Mismatch' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^register$/i }));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(document.getElementById('reg-fullname-error')).toHaveTextContent(
+      /at least 3 characters/i
+    );
+    expect(document.getElementById('reg-email-error')).toHaveTextContent(
+      /valid email address/i
+    );
+    expect(document.getElementById('reg-mobile-error')).toHaveTextContent(
+      /10-digit Indian mobile/i
+    );
+    expect(document.getElementById('reg-password-error')).toHaveTextContent(
+      /1 uppercase, 1 lowercase, 1 number, and 1 special character/i
+    );
+    expect(document.getElementById('reg-confirm-password-error')).toHaveTextContent(
+      /passwords do not match/i
+    );
+
+    // Correct inputs and clear errors before valid submit
     fireEvent.change(screen.getByLabelText(/^Full Name$/i), {
       target: { value: 'Srinivas Transport' },
     });
+    expect(document.getElementById('reg-fullname-error')).not.toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
       target: { value: 'srinivas@fleet.in' },
     });
@@ -93,10 +131,10 @@ describe('PR #51: RegistrationPage UI & Backend Signup Integration', () => {
       target: { value: 'truck_owner' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
-      target: { value: 'Password1' },
+      target: { value: 'Password@1' },
     });
     fireEvent.change(screen.getByLabelText(/^Confirm Password$/i), {
-      target: { value: 'Password1' },
+      target: { value: 'Password@1' },
     });
 
     fireEvent.click(screen.getByRole('button', { name: /^register$/i }));
