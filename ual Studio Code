@@ -1,0 +1,27 @@
+  feat/auth-change-password-ui    [m 839bb0f [[34morigin/feat/auth-change-password-ui[m] feat(auth): add change password UI
+  feat/auth-forgot-password       [m a585c67 [[34morigin/feat/auth-forgot-password[m] feat(auth): implement forgot password and reset flow
+  feat/auth-forgot-password-ui    [m 15d9dfa [[34morigin/feat/auth-forgot-password-ui[m] feat(auth): add forgot password UI
+  feat/auth-jwt-middleware        [m e13f6b2 [[34morigin/feat/auth-jwt-middleware[m] merge: resolve main conflicts in JWT middleware
+  feat/auth-jwt-token             [m 3645796 [[34morigin/feat/auth-jwt-token[m] feat(auth): implement JWT token generation
+  feat/auth-login-api             [m bcd3d67 [[34morigin/feat/auth-login-api[m] feat(auth): integrate login API
+  feat/auth-login-register        [m 701a991 [[34morigin/feat/auth-login-register[m] feat(auth): implement user registration and login
+  feat/auth-login-ui              [m a486df9 [[34morigin/feat/auth-login-ui[m] feat(auth): create responsive login page UI
+  feat/auth-login-validation      [m 785d79d [[34morigin/feat/auth-login-validation[m] feat(auth): add login form validation
+  feat/auth-logout-confirmation   [m d8d9218 [[34morigin/feat/auth-logout-confirmation[m] feat(auth): add logout confirmation dialog
+  feat/auth-password-toggle       [m fcf2b8f [[34morigin/feat/auth-password-toggle[m] merge: resolve main conflicts in password visibility toggle
+  feat/auth-protected-routes      [m 08daca2 [[34morigin/feat/auth-protected-routes[m] merge: resolve main conflicts in protected routes
+  feat/auth-register-api          [m 8d5e97e [[34morigin/feat/auth-register-api[m] feat(auth): integrate registration API
+  feat/auth-register-db           [m 206d906 [[34morigin/feat/auth-register-db[m] feat(auth): persist registered users in database
+  feat/auth-register-ui           [m 11fc32e [[34morigin/feat/auth-register-ui[m] merge: resolve main conflicts in authentication feature
+  feat/auth-register-validation   [m de87df4 [[34morigin/feat/auth-register-validation[m] merge: resolve main conflicts in registration validation
+  feat/auth-reset-password-ui     [m 7dbff20 [[34morigin/feat/auth-reset-password-ui[m] feat(auth): improve reset password UI
+  feat/auth-session-expiry-warning[m 773223c [[34morigin/feat/auth-session-expiry-warning[m] feat(auth): add session expiration warning
+  feature/animations-ui           [m 6f97bdf [[34morigin/feature/animations-ui[m] Merge pull request #39 from JAGADISH-NIRUKONDA/feat/shipper-final-integration
+  feature/your-branch-name        [m e78d8a6 [[34morigin/feature/your-branch-name[m: behind 9] Merge pull request #3 from JAGADISH-NIRUKONDA/feat/trip-status-lifecycle
+* [32mmain                            [m bc88834 [[34morigin/main[m] Merge pull request #69 from JAGADISH-NIRUKONDA/feat/auth-session-expiry-warning
+  pr-01-animation-setup           [m e40789c [[34morigin/pr-01-animation-setup[m: behind 13] Merge pull request #1 from JAGADISH-NIRUKONDA/feature/role-based-login
+  pr-04-feature-one               [m e78d8a6 [[34morigin/pr-04-feature-one[m: behind 40] Merge pull request #3 from JAGADISH-NIRUKONDA/feat/trip-status-lifecycle
+  pr-04-ui-animation              [m e78d8a6 [[34morigin/pr-04-ui-animation[m: behind 15] Merge pull request #3 from JAGADISH-NIRUKONDA/feat/trip-status-lifecycle
+  pr-11-modal-drawer-animations   [m e40789c [[34morigin/pr-11-modal-drawer-animations[m: behind 44] Merge pull request #1 from JAGADISH-NIRUKONDA/feature/role-based-login
+  pr-12-toast-animations          [m e40789c [[34morigin/pr-12-toast-animations[m: behind 40] Merge pull request #1 from JAGADISH-NIRUKONDA/feature/role-based-login
+  pr-13-step-progress-animation   [m e78d8a6 [[34morigin/pr-13-step-progress-animation[m: behind 32] Merge pull request #3 from JAGADISH-NIRUKONDA/feat/trip-status-lifecycle

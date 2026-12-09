@@ -8,28 +8,20 @@ import {
   IndianRupee,
   AlertCircle,
   Handshake,
+  Sparkles,
 } from 'lucide-react';
 import { useMediator } from '../context/MediatorContext';
-import { calculateFreight } from '../utils/fareCalculator';
+import { calculateFreight, MAX_DISTANCE_KM } from '../utils/fareCalculator';
+import { rankLorriesForLoad } from '../utils/matchRanker';
 import { formatINR } from '../utils/finance';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 
 export default function MatchModal({ load, onClose, onMatched }) {
   const { lorries, matchLorryToLoad } = useMediator();
 
   const compatibleLorries = useMemo(() => {
     if (!load) return [];
-    return lorries
-      .filter(
-        (lorry) =>
-          lorry.verified === true &&
-          lorry.status === 'Available' &&
-          (lorry.truckType === load.truckType || lorry.capacityTons >= load.capacityTons)
-      )
-      .sort((a, b) => {
-        const aExact = a.truckType === load.truckType && a.capacityTons >= load.capacityTons ? 1 : 0;
-        const bExact = b.truckType === load.truckType && b.capacityTons >= load.capacityTons ? 1 : 0;
-        return bExact - aExact;
-      });
+    return rankLorriesForLoad(load, lorries);
   }, [lorries, load]);
 
   const [selectedLorryId, setSelectedLorryId] = useState(
@@ -51,15 +43,33 @@ export default function MatchModal({ load, onClose, onMatched }) {
     [distanceKm, load]
   );
 
+  useKeyboardShortcuts({
+    onEscape: () => {
+      if (load && onClose) {
+        onClose();
+      }
+    },
+  });
+
   if (!load) return null;
 
   const commissionPercent = Math.round(farePreview.commissionRate * 100);
+
+  const isSelectedLorryValid = compatibleLorries.some(
+    (lorry) => lorry.id === selectedLorryId
+  );
+  const isLoadEligible = load.status === 'Requested';
 
   const handleConfirmMatch = (e) => {
     e.preventDefault();
     setSubmitError('');
 
-    if (!selectedLorryId) {
+    if (!isLoadEligible) {
+      setSubmitError(`Load ${load.id} is already ${load.status} and cannot be matched again.`);
+      return;
+    }
+
+    if (!isSelectedLorryValid) {
       setSubmitError('Please select a verified available lorry to match.');
       return;
     }
@@ -177,58 +187,81 @@ export default function MatchModal({ load, onClose, onMatched }) {
                     No verified &amp; available lorries currently match this load&apos;s truck type or tonnage.
                   </div>
                 ) : (
-                  <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                    {compatibleLorries.map((lorry) => {
+                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                    {compatibleLorries.map((lorry, index) => {
                       const isSelected = selectedLorryId === lorry.id;
-                      const exactType = lorry.truckType === load.truckType;
-                      const enoughCapacity = lorry.capacityTons >= load.capacityTons;
+                      const isTopMatch = index === 0 && lorry.matchScore > 0;
 
                       return (
                         <label
                           key={lorry.id}
-                          className={`flex items-start justify-between gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-colors ${
+                          className={`flex flex-col gap-2 p-3.5 rounded-xl border-2 cursor-pointer transition-colors ${
                             isSelected
                               ? 'border-[#F97316] bg-orange-50/50'
+                              : isTopMatch
+                              ? 'border-[#16A34A]/60 bg-green-50/30 hover:border-[#16A34A]'
                               : 'border-slate-200 hover:border-slate-300 bg-white'
                           }`}
                         >
-                          <div className="flex items-start gap-3">
-                            <input
-                              type="radio"
-                              name="selectedLorry"
-                              value={lorry.id}
-                              checked={isSelected}
-                              onChange={() => setSelectedLorryId(lorry.id)}
-                              className="mt-1 accent-[#F97316]"
-                            />
-                            <div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-extrabold text-[#1E293B] inline-flex items-center gap-1">
-                                  <Truck className="w-4 h-4 text-[#F97316]" />
-                                  {lorry.id} • {lorry.truckType}
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-[#16A34A]">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  Verified
-                                </span>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                              <input
+                                type="radio"
+                                name="selectedLorry"
+                                value={lorry.id}
+                                checked={isSelected}
+                                onChange={() => setSelectedLorryId(lorry.id)}
+                                className="mt-1 accent-[#F97316]"
+                              />
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-extrabold text-[#1E293B] inline-flex items-center gap-1">
+                                    <Truck className="w-4 h-4 text-[#F97316]" />
+                                    {lorry.id} • {lorry.truckType}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-[#16A34A]">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    Verified
+                                  </span>
+                                  {isTopMatch && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-[#16A34A] text-white shadow-xs">
+                                      <Sparkles className="w-3 h-3" />
+                                      Best Match
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs font-semibold text-slate-600 mt-1">
+                                  {lorry.routeFrom} → {lorry.routeTo} • {lorry.capacityTons} Tons • Avail {lorry.availableDate}
+                                </p>
                               </div>
-                              <p className="text-xs font-semibold text-slate-600 mt-1">
-                                {lorry.routeFrom} → {lorry.routeTo} • {lorry.capacityTons} Tons • Avail {lorry.availableDate}
-                              </p>
                             </div>
+
+                            <span
+                              className={`text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0 ${
+                                lorry.matchScore >= 80
+                                  ? 'bg-green-100 text-[#16A34A]'
+                                  : lorry.matchScore >= 50
+                                  ? 'bg-sky-100 text-sky-800'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {lorry.matchScore}% Match
+                            </span>
                           </div>
 
-                          <div className="flex flex-col items-end gap-1 shrink-0">
-                            {exactType && enoughCapacity ? (
-                              <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-sky-100 text-sky-800">
-                                Best Fit
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                                {enoughCapacity ? 'Capacity OK' : 'Same Type'}
-                              </span>
+                          {Array.isArray(lorry.matchReasons) &&
+                            lorry.matchReasons.length > 0 && (
+                              <div className="pl-7 flex flex-wrap gap-1.5">
+                                {lorry.matchReasons.map((reason) => (
+                                  <span
+                                    key={reason}
+                                    className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-[#1E293B] border border-slate-200"
+                                  >
+                                    {reason}
+                                  </span>
+                                ))}
+                              </div>
                             )}
-                          </div>
                         </label>
                       );
                     })}
@@ -250,6 +283,7 @@ export default function MatchModal({ load, onClose, onMatched }) {
                     id="match-distance-km"
                     type="number"
                     min="1"
+                    max={MAX_DISTANCE_KM}
                     step="any"
                     value={distanceKm}
                     onChange={(e) => setDistanceKm(e.target.value)}
@@ -287,10 +321,17 @@ export default function MatchModal({ load, onClose, onMatched }) {
                 </div>
               </div>
 
-              {(submitError || (!farePreview.isValid && farePreview.error)) && (
+              {(submitError ||
+                !isLoadEligible ||
+                (!farePreview.isValid && farePreview.error)) && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{submitError || farePreview.error}</span>
+                  <span>
+                    {submitError ||
+                      (!isLoadEligible
+                        ? `Load ${load.id} is currently ${load.status} and cannot be matched.`
+                        : farePreview.error)}
+                  </span>
                 </div>
               )}
 
@@ -304,7 +345,11 @@ export default function MatchModal({ load, onClose, onMatched }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={compatibleLorries.length === 0 || !farePreview.isValid}
+                  disabled={
+                    !isLoadEligible ||
+                    !isSelectedLorryValid ||
+                    !farePreview.isValid
+                  }
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#16A34A] hover:bg-green-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-xs cursor-pointer transition-colors"
                 >
                   <Handshake className="w-4 h-4" />

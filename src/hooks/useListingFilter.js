@@ -76,15 +76,17 @@ export function useListingFilter(listings = []) {
   const filteredListings = useMemo(() => {
     if (!Array.isArray(listings)) return [];
 
-    const fromQuery = filters.routeFrom.trim().toLowerCase();
-    const toQuery = filters.routeTo.trim().toLowerCase();
-    const typeFilter = filters.truckType;
+    const fromQuery = String(filters.routeFrom ?? '').trim().toLowerCase();
+    const toQuery = String(filters.routeTo ?? '').trim().toLowerCase();
+    const typeFilter = filters.truckType || 'All';
     const rawMinTonnage = String(filters.minTonnage ?? '').trim();
     const parsedMinTonnage = rawMinTonnage === '' ? NaN : Number(rawMinTonnage);
-    const hasMinTonnage = rawMinTonnage !== '' && Number.isFinite(parsedMinTonnage);
+    const hasMinTonnage =
+      rawMinTonnage !== '' && Number.isFinite(parsedMinTonnage) && parsedMinTonnage >= 0;
     const dateFilter = String(filters.availableDate ?? '').trim();
 
     const filtered = listings.filter((item) => {
+      if (!item || typeof item !== 'object') return false;
       if (fromQuery) {
         const source = String(item.routeFrom || '').toLowerCase();
         if (!source.includes(fromQuery)) return false;

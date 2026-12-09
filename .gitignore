@@ -12,6 +12,10 @@ build/
 .cache/
 *.local
 
+# SQLite Database Files
+server/data/*.db
+server/data/*.db-*
+
 # Environment & Secret Files
 .env
 .env.local
@@ -31,7 +35,11 @@ lerna-debug.log*
 
 # Testing & Coverage
 coverage/
-.nyc_output/
+.nyc_output
+
+# Backend SQLite database files
+server/data/*.db
+server/data/*.db-*/
 
 # Editor & IDE Settings
 .vscode/*
