@@ -6,6 +6,7 @@ import {
   getDocumentComplianceStatus,
   getNextTripStatus,
   getTripProgressPercent,
+  resolveDriverKpiMetrics,
 } from '../driverMetrics';
 import { INITIAL_DRIVER_TRIPS, INITIAL_FUEL_LOGS } from '../../data/mockDriverData';
 
@@ -45,5 +46,41 @@ describe('driverMetrics utilities', () => {
     expect(getDocumentComplianceStatus(-2)).toBe('Expired');
     expect(getDocumentComplianceStatus(15)).toBe('Expiring Soon');
     expect(getDocumentComplianceStatus(120)).toBe('Valid');
+  });
+
+  it('prefers real trips and backend user stats over fallback preview data in resolveDriverKpiMetrics', () => {
+    const emptyReal = resolveDriverKpiMetrics({
+      trips: [],
+      fuelLogs: [],
+      fallbackTrips: INITIAL_DRIVER_TRIPS,
+      fallbackFuelLogs: INITIAL_FUEL_LOGS,
+    });
+    expect(emptyReal).toMatchObject({
+      totalTrips: 0,
+      completedTrips: 0,
+      pendingTrips: 0,
+      totalEarningsINR: 0,
+      hasRealData: true,
+    });
+
+    const fromBackend = resolveDriverKpiMetrics({
+      currentUser: {
+        driverStats: {
+          totalTrips: 7,
+          completedTrips: 5,
+          pendingTrips: 2,
+          totalEarningsINR: 92000,
+        },
+      },
+      fallbackTrips: INITIAL_DRIVER_TRIPS,
+      fallbackFuelLogs: INITIAL_FUEL_LOGS,
+    });
+    expect(fromBackend).toMatchObject({
+      totalTrips: 7,
+      completedTrips: 5,
+      pendingTrips: 2,
+      totalEarningsINR: 92000,
+      hasRealData: true,
+    });
   });
 });
