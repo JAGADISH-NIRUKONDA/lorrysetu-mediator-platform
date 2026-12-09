@@ -15,6 +15,9 @@ import {
   Loader2,
   Building2,
   UserCheck,
+  Mail,
+  Lock,
+  Info,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, t } from '../i18n/translations';
@@ -22,6 +25,16 @@ import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authValidation';
+
+const REMEMBER_EMAIL_KEY = 'lorrysetu_remembered_email_v1';
+
+function loadRememberedEmail() {
+  try {
+    return localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
 const ROLE_OPTIONS = [
   { id: 'customer', labelKey: 'roleCustomer', icon: ShoppingBag },
@@ -52,9 +65,11 @@ export default function AuthPage({
   }, [initialMode]);
 
   // Login form state
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(() => loadRememberedEmail());
   const [password, setPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => Boolean(loadRememberedEmail()));
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
 
   // Registration form state
   const [fullName, setFullName] = useState('');
@@ -78,8 +93,21 @@ export default function AuthPage({
     setErrorMessage('');
     setSuccessMessage('');
     setFieldErrors({});
+    setShowForgotHelp(false);
     if (clearSessionNotice) clearSessionNotice();
     if (onModeChange) onModeChange(nextMode);
+  };
+
+  const persistRememberedIdentifier = (value) => {
+    try {
+      if (rememberMe && value) {
+        localStorage.setItem(REMEMBER_EMAIL_KEY, value);
+      } else {
+        localStorage.removeItem(REMEMBER_EMAIL_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const clearFieldError = (field) => {
@@ -118,6 +146,8 @@ export default function AuthPage({
         setFieldErrors(res.fieldErrors || {});
         setErrorMessage(res.error || t(lang, 'authInvalidCredentials'));
       } else {
+        persistRememberedIdentifier(validation.normalizedIdentifier);
+        setPassword('');
         setSuccessMessage(res.message || 'Signed in successfully.');
       }
     } finally {
@@ -429,117 +459,213 @@ export default function AuthPage({
             )}
 
             {mode === 'login' ? (
-              <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
+              <div className="auth-fade-in space-y-5">
                 <div>
-                  <label
-                    htmlFor="login-identifier"
-                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
-                  >
-                    {t(lang, 'authEmailOrMobile')}
-                  </label>
-                  <input
-                    id="login-identifier"
-                    type="text"
-                    autoComplete="username"
-                    disabled={isSubmitting}
-                    value={identifier}
-                    onChange={(e) => {
-                      setIdentifier(e.target.value);
-                      clearFieldError('identifier');
-                      if (errorMessage) setErrorMessage('');
-                    }}
-                    placeholder="name@fleet.in or 9848012345"
-                    aria-invalid={Boolean(fieldErrors.identifier)}
-                    aria-describedby={
-                      fieldErrors.identifier ? 'login-identifier-error' : undefined
-                    }
-                    className={`w-full px-4 py-3 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
-                      fieldErrors.identifier
-                        ? 'border-red-400 focus:border-red-500'
-                        : 'border-slate-200 focus:border-[#1E293B]'
-                    }`}
-                  />
-                  {fieldErrors.identifier && (
-                    <p
-                      id="login-identifier-error"
-                      className="mt-1 text-xs font-bold text-red-600"
-                    >
-                      {fieldErrors.identifier}
-                    </p>
-                  )}
+                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#1E293B]">
+                    {t(lang, 'authLoginHeading')}
+                  </h2>
+                  <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500 leading-relaxed">
+                    {t(lang, 'authLoginSubheading')}
+                  </p>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="login-password"
-                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                {showForgotHelp && (
+                  <div
+                    role="status"
+                    className="auth-fade-in p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[#1E293B] text-xs sm:text-sm font-semibold flex items-start justify-between gap-2.5"
                   >
-                    {t(lang, 'authPassword')}
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="login-password"
-                      type={showLoginPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      disabled={isSubmitting}
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        clearFieldError('password');
-                        if (errorMessage) setErrorMessage('');
-                      }}
-                      placeholder="••••••••"
-                      aria-invalid={Boolean(fieldErrors.password)}
-                      aria-describedby={
-                        fieldErrors.password ? 'login-password-error' : undefined
-                      }
-                      className={`w-full pl-4 pr-11 py-3 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] ${
-                        fieldErrors.password
-                          ? 'border-red-400 focus:border-red-500'
-                          : 'border-slate-200 focus:border-[#1E293B]'
-                      }`}
-                    />
+                    <div className="flex items-start gap-2">
+                      <Info
+                        className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>{t(lang, 'authForgotPasswordHint')}</span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setShowLoginPassword((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-[#F97316] cursor-pointer"
-                      aria-label={
-                        showLoginPassword
-                          ? 'Hide login password'
-                          : 'Show login password'
-                      }
-                      aria-pressed={showLoginPassword}
-                      aria-controls="login-password"
+                      aria-label="Close password help"
+                      onClick={() => setShowForgotHelp(false)}
+                      className="text-xs font-extrabold text-slate-500 hover:text-[#1E293B] shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] rounded px-1"
                     >
-                      {showLoginPassword ? (
-                        <EyeOff className="w-5 h-5" />
-                      ) : (
-                        <Eye className="w-5 h-5" />
-                      )}
+                      ✕
                     </button>
                   </div>
-                  {fieldErrors.password && (
-                    <p
-                      id="login-password-error"
-                      className="mt-1 text-xs font-bold text-red-600"
-                    >
-                      {fieldErrors.password}
-                    </p>
-                  )}
-                </div>
+                )}
 
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  aria-busy={isSubmitting}
-                  className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-65 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-sm transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
-                >
-                  {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>
-                    {isSubmitting ? t(lang, 'btnSigningIn') : t(lang, 'btnSignIn')}
-                  </span>
-                </button>
-              </form>
+                <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="login-identifier"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      {t(lang, 'authEmailOrMobile')}
+                    </label>
+                    <div className="relative">
+                      <Mail
+                        className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${
+                          fieldErrors.identifier ? 'text-red-500' : 'text-slate-400'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="login-identifier"
+                        type="text"
+                        autoComplete="username"
+                        disabled={isSubmitting}
+                        value={identifier}
+                        onChange={(e) => {
+                          setIdentifier(e.target.value);
+                          clearFieldError('identifier');
+                          if (errorMessage) setErrorMessage('');
+                        }}
+                        placeholder="name@fleet.in or 9848012345"
+                        aria-invalid={Boolean(fieldErrors.identifier)}
+                        aria-describedby={
+                          fieldErrors.identifier ? 'login-identifier-error' : undefined
+                        }
+                        className={`w-full pl-10 pr-4 py-3 rounded-xl border-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]/30 text-sm font-bold text-[#1E293B] transition-colors ${
+                          fieldErrors.identifier
+                            ? 'border-red-400 focus:border-red-500'
+                            : 'border-slate-200 hover:border-slate-300 focus:border-[#1E293B]'
+                        }`}
+                      />
+                    </div>
+                    {fieldErrors.identifier && (
+                      <p
+                        id="login-identifier-error"
+                        className="mt-1 text-xs font-bold text-red-600"
+                      >
+                        {fieldErrors.identifier}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                    >
+                      {t(lang, 'authPassword')}
+                    </label>
+                    <div className="relative">
+                      <Lock
+                        className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${
+                          fieldErrors.password ? 'text-red-500' : 'text-slate-400'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="login-password"
+                        type={showLoginPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        disabled={isSubmitting}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          clearFieldError('password');
+                          if (errorMessage) setErrorMessage('');
+                        }}
+                        placeholder="••••••••"
+                        aria-invalid={Boolean(fieldErrors.password)}
+                        aria-describedby={
+                          fieldErrors.password ? 'login-password-error' : undefined
+                        }
+                        className={`w-full pl-10 pr-11 py-3 rounded-xl border-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]/30 text-sm font-bold text-[#1E293B] transition-colors ${
+                          fieldErrors.password
+                            ? 'border-red-400 focus:border-red-500'
+                            : 'border-slate-200 hover:border-slate-300 focus:border-[#1E293B]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-[#1E293B] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#F97316] cursor-pointer transition-colors"
+                        aria-label={
+                          showLoginPassword
+                            ? 'Hide login password'
+                            : 'Show login password'
+                        }
+                        aria-pressed={showLoginPassword}
+                        aria-controls="login-password"
+                      >
+                        {showLoginPassword ? (
+                          <EyeOff className="w-5 h-5" />
+                        ) : (
+                          <Eye className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                    {fieldErrors.password && (
+                      <p
+                        id="login-password-error"
+                        className="mt-1 text-xs font-bold text-red-600"
+                      >
+                        {fieldErrors.password}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Remember Me & Forgot Password */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <label
+                      htmlFor="auth-remember-me"
+                      className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 cursor-pointer select-none hover:text-[#1E293B] transition-colors"
+                    >
+                      <input
+                        id="auth-remember-me"
+                        type="checkbox"
+                        checked={rememberMe}
+                        disabled={isSubmitting}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="w-4 h-4 rounded border-slate-300 text-[#F97316] accent-[#F97316] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]"
+                      />
+                      <span>{t(lang, 'authRememberMe')}</span>
+                    </label>
+
+                    <a
+                      href="#forgot-password"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setShowForgotHelp((prev) => !prev);
+                      }}
+                      className="text-xs sm:text-sm font-bold text-[#F97316] hover:text-[#EA580C] underline-offset-4 hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] rounded px-1"
+                    >
+                      {t(lang, 'authForgotPassword')}
+                    </a>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    aria-busy={isSubmitting}
+                    className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-65 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 cursor-pointer inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#F97316]"
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <LogIn className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isSubmitting ? t(lang, 'btnSigningIn') : t(lang, 'btnSignIn')}
+                    </span>
+                  </button>
+                </form>
+
+                {/* Register Navigation Link */}
+                <div className="pt-3 border-t border-slate-100 text-center text-xs sm:text-sm font-semibold text-slate-600">
+                  <span>{t(lang, 'authNoAccountPrompt')} </span>
+                  <a
+                    href="#register"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      switchMode('signup');
+                    }}
+                    className="font-extrabold text-[#F97316] hover:text-[#EA580C] underline underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] rounded px-1"
+                  >
+                    {t(lang, 'authRegisterLink')}
+                  </a>
+                </div>
+              </div>
             ) : (
               <form onSubmit={handleSignupSubmit} noValidate className="space-y-4">
                 <div>
