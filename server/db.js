@@ -10,10 +10,10 @@ import {
   normalizeRole,
 } from '../src/utils/authValidation.js';
 
-export const USER_STATUS = {
+export const USER_STATUS = Object.freeze({
   ACTIVE: 'active',
   SUSPENDED: 'suspended',
-};
+});
 
 export function toSafeUser(row) {
   if (!row) return null;
@@ -32,6 +32,10 @@ export function toSafeUser(row) {
   };
 }
 
+/**
+ * Classifies SQLite database errors into safe HTTP status & user-facing messages
+ * without exposing internal schema or stack traces.
+ */
 export function classifyDatabaseError(err) {
   const msg = String(err?.message || '');
   if (msg.includes('UNIQUE constraint failed')) {
@@ -39,14 +43,18 @@ export function classifyDatabaseError(err) {
       return {
         status: 409,
         error: 'An account with this email address is already registered.',
-        fieldErrors: { email: 'This email address is already registered.' },
+        fieldErrors: {
+          email: 'This email address is already registered.',
+        },
       };
     }
     if (msg.includes('users.mobile')) {
       return {
         status: 409,
         error: 'An account with this mobile number is already registered.',
-        fieldErrors: { mobile: 'This mobile number is already registered.' },
+        fieldErrors: {
+          mobile: 'This mobile number is already registered.',
+        },
       };
     }
     return {
@@ -58,13 +66,14 @@ export function classifyDatabaseError(err) {
   if (msg.includes('NOT NULL constraint failed') || msg.includes('CHECK constraint failed')) {
     return {
       status: 400,
-      error: 'Invalid or missing user profile fields.',
+      error: 'Submitted user data violates required constraints.',
       fieldErrors: {},
     };
   }
+
   return {
     status: 503,
-    error: 'Authentication database error. Please try again shortly.',
+    error: 'Database service unavailable. Please try again shortly.',
     fieldErrors: {},
   };
 }
@@ -100,6 +109,7 @@ export function createDatabase(dbPath = 'server/data/lorrysetu.db') {
     );
   `);
 
+  // Idempotent migration for pre-existing DB files missing the status column
   const columns = db.prepare('PRAGMA table_info(users)').all();
   if (!columns.some((col) => col.name === 'status')) {
     db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active';");
@@ -110,6 +120,7 @@ export function createDatabase(dbPath = 'server/data/lorrysetu.db') {
 
 export function findUserByEmail(db, email) {
   const clean = normalizeEmail(email);
+  if (!clean) return null;
   return db.prepare('SELECT * FROM users WHERE email = ?').get(clean) || null;
 }
 
@@ -165,7 +176,8 @@ export function createUser(
   const cleanEmail = normalizeEmail(email);
   const { normalized: cleanMobile } = normalizeMobile(mobile);
   const cleanUsername = username ? String(username).trim().toLowerCase() : null;
-  const cleanStatus = status === USER_STATUS.SUSPENDED ? USER_STATUS.SUSPENDED : USER_STATUS.ACTIVE;
+  const cleanStatus =
+    status === USER_STATUS.SUSPENDED ? USER_STATUS.SUSPENDED : USER_STATUS.ACTIVE;
 
   db.prepare(
     `INSERT INTO users (id, full_name, username, email, mobile, password_hash, role, dashboard_role, status)
@@ -235,6 +247,7 @@ export function seedDemoUsersFromEnv(db, env = process.env) {
         mobile: candidate.mobile,
         passwordHash,
         role: candidate.role,
+        status: USER_STATUS.ACTIVE,
       });
     } catch {
       // Ignore conflicts if mobile/username already exists

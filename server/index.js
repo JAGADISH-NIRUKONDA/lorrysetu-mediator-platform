@@ -1,16 +1,25 @@
 import 'dotenv/config';
 import { createDatabase, seedDemoUsersFromEnv } from './db.js';
 import { createApp } from './app.js';
+import { resolveJwtConfig } from './utils/jwt.js';
 
 const PORT = Number(process.env.PORT) || 4000;
 const DB_PATH = process.env.DB_PATH || 'server/data/lorrysetu.db';
+
+const jwtConfig = resolveJwtConfig({}, process.env);
+if (!jwtConfig.secret) {
+  console.warn(
+    '[LorrySetu Auth] WARNING: JWT_SECRET environment variable is not set. Login token generation will reject requests until configured.'
+  );
+}
 
 const db = createDatabase(DB_PATH);
 seedDemoUsersFromEnv(db, process.env);
 
 const app = createApp({
   db,
-  jwtSecret: process.env.JWT_SECRET,
+  jwtSecret: jwtConfig.secret,
+  jwtExpiresIn: jwtConfig.expiresIn,
   enableRateLimit: true,
 });
 
