@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Search,
   MapPin,
@@ -12,6 +12,7 @@ import {
 import { FREIGHT_TRUCK_TYPES } from '../utils/fareCalculator';
 import { useMediator } from '../context/MediatorContext';
 import { useListingFilter } from '../hooks/useListingFilter';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
@@ -60,6 +61,19 @@ export default function SearchFilterBar({
   filteredCount,
   itemLabel = 'listings',
 }) {
+  const sourceCityInputRef = useRef(null);
+
+  useKeyboardShortcuts({
+    onFocusSearch: () => {
+      sourceCityInputRef.current?.focus();
+    },
+    onResetFilters: () => {
+      if (onResetFilters) {
+        onResetFilters();
+      }
+    },
+  });
+
   const safeFilters = {
     routeFrom: filters?.routeFrom ?? '',
     routeTo: filters?.routeTo ?? '',
@@ -89,6 +103,7 @@ export default function SearchFilterBar({
           <div className="relative">
             <MapPin className="w-4 h-4 text-[#F97316] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={sourceCityInputRef}
               id="filter-route-from"
               type="text"
               value={safeFilters.routeFrom}
@@ -217,6 +232,11 @@ export default function SearchFilterBar({
           <span>Reset Filters</span>
         </button>
       </div>
+
+      {/* Keyboard Shortcuts Hint */}
+      <p className="text-[11px] font-medium text-slate-400">
+        Shortcuts: / Search · Alt+R Reset · Esc Close
+      </p>
     </section>
   );
 }

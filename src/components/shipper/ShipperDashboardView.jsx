@@ -16,6 +16,7 @@ import RecentLoadsSection from './RecentLoadsSection';
 import QuickActions from './QuickActions';
 import ShipmentActivityChart from './ShipmentActivityChart';
 import RecentBookingsSection from './RecentBookingsSection';
+import ChangePasswordPage from '../ChangePasswordPage';
 
 const SECTION_META = {
   post_load: {
@@ -49,11 +50,23 @@ export default function ShipperDashboardView({
   activeNav,
   onNavChange,
   currentUser,
+  lang = 'en',
   offersCount = 0,
   visitsCount = 0,
   loads = [],
   bookings = [],
 }) {
+  if (activeNav === 'account_settings') {
+    return (
+      <ChangePasswordPage
+        lang={lang}
+        currentUser={currentUser}
+        onBack={() => onNavChange && onNavChange('dashboard')}
+        onCancel={() => onNavChange && onNavChange('dashboard')}
+      />
+    );
+  }
+
   if (activeNav === 'dashboard') {
     const todayLabel = new Date().toLocaleDateString('en-IN', {
       weekday: 'short',
@@ -91,6 +104,14 @@ export default function ShipperDashboardView({
                   Signed in as <strong className="text-white">{currentUser.fullName}</strong>
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => onNavChange && onNavChange('account_settings')}
+                data-testid="shipper-account-settings-btn"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800 hover:bg-[#F97316] border border-slate-700 hover:border-[#F97316] text-slate-200 hover:text-white transition-colors cursor-pointer"
+              >
+                Account Settings
+              </button>
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
