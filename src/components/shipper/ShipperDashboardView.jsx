@@ -15,6 +15,7 @@ import ShipmentStatusOverview from './ShipmentStatusOverview';
 import RecentLoadsSection from './RecentLoadsSection';
 import QuickActions from './QuickActions';
 import ShipmentActivityChart from './ShipmentActivityChart';
+import RecentBookingsSection from './RecentBookingsSection';
 
 const SECTION_META = {
   post_load: {
@@ -51,6 +52,7 @@ export default function ShipperDashboardView({
   offersCount = 0,
   visitsCount = 0,
   loads = [],
+  bookings = [],
 }) {
   if (activeNav === 'dashboard') {
     const todayLabel = new Date().toLocaleDateString('en-IN', {
@@ -161,12 +163,17 @@ export default function ShipperDashboardView({
           <ShipmentActivityChart />
         </div>
 
-        {/* Recent Loads Section */}
+        {/* Recent Loads & Recent Bookings */}
         <RecentLoadsSection
           loads={loads.slice(0, 5)}
           onViewDetails={() => onNavChange('my_loads')}
           onPostLoad={() => onNavChange('post_load')}
           onViewAllLoads={() => onNavChange('my_loads')}
+        />
+
+        <RecentBookingsSection
+          bookings={bookings}
+          onViewAllBookings={() => onNavChange('bookings')}
         />
 
         {/* Quick Actions */}

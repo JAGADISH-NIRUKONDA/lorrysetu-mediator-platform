@@ -6,6 +6,7 @@ import {
   PackageCheck,
   Clock,
   AlertCircle,
+  Eye,
 } from 'lucide-react';
 import {
   useMediator,
@@ -32,7 +33,11 @@ const NEXT_BUTTON_LABELS = {
   Delivered: 'Mark Delivered',
 };
 
-export default function TripStatusTracker({ booking: bookingProp, bookingRef }) {
+export default function TripStatusTracker({
+  booking: bookingProp,
+  bookingRef,
+  onViewDetails,
+}) {
   const { bookings, advanceTripStatus } = useMediator();
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -87,23 +92,35 @@ export default function TripStatusTracker({ booking: bookingProp, bookingRef }) 
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleAdvance}
-          disabled={isDelivered}
-          className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-colors shrink-0 ${
-            isDelivered
-              ? 'bg-green-100 text-[#16A34A] border border-green-200 cursor-not-allowed'
-              : 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-xs cursor-pointer'
-          }`}
-        >
-          {isDelivered ? (
-            <PackageCheck className="w-4 h-4" />
-          ) : (
-            <Truck className="w-4 h-4" />
+        <div className="flex items-center gap-2 shrink-0">
+          {onViewDetails && (
+            <button
+              type="button"
+              onClick={onViewDetails}
+              className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 text-[#1E293B] hover:bg-slate-50 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer"
+            >
+              <Eye className="w-4 h-4 text-[#F97316]" />
+              <span>View Details</span>
+            </button>
           )}
-          <span>{buttonLabel}</span>
-        </button>
+          <button
+            type="button"
+            onClick={handleAdvance}
+            disabled={isDelivered}
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-colors ${
+              isDelivered
+                ? 'bg-green-100 text-[#16A34A] border border-green-200 cursor-not-allowed'
+                : 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-xs cursor-pointer'
+            }`}
+          >
+            {isDelivered ? (
+              <PackageCheck className="w-4 h-4" />
+            ) : (
+              <Truck className="w-4 h-4" />
+            )}
+            <span>{buttonLabel}</span>
+          </button>
+        </div>
       </div>
 
       {/* Horizontal 4-Stage Progress Stepper */}
