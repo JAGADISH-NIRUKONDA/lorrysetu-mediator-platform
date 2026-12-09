@@ -14,6 +14,7 @@ import {
   Settings,
 } from 'lucide-react';
 import CompanyKpiCard from './CompanyKpiCard';
+import FleetManagementView from './FleetManagementView';
 import { formatINR } from '../../utils/finance';
 
 const PLACEHOLDER_META = {
@@ -68,6 +69,15 @@ export default function CompanyDashboardView({
   drivers = [],
   earningsINR = 0,
 }) {
+  if (activeNav === 'fleet') {
+    return (
+      <FleetManagementView
+        currentUser={currentUser}
+        initialTrucks={trucks}
+      />
+    );
+  }
+
   if (activeNav === 'overview') {
     const totalTrucks = trucks.length;
     const availableTrucks = trucks.filter((t) => t.verified !== false).length;
