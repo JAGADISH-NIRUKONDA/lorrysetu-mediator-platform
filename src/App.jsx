@@ -14,6 +14,8 @@ import { SearchFilterPreview } from './components/SearchFilterBar';
 import ToastNotification from './components/ToastNotification';
 import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
+import CompanyLayout from './components/company/CompanyLayout';
+import CompanyDashboardView from './components/company/CompanyDashboardView';
 import { useAuth } from './context/AuthContext';
 import {
   INITIAL_TRUCKS,
@@ -38,6 +40,7 @@ function pickTruckImage(brand, bodyType) {
 function defaultTabForRole(role) {
   if (role === 'seller') return 'seller_listings';
   if (role === 'mediator') return 'admin';
+  if (role === 'company') return 'overview';
   return 'dashboard';
 }
 
@@ -262,6 +265,35 @@ export default function App() {
   const activeNegCount = negotiations.filter((n) => n.status !== 'Deal Locked').length;
   const isMediatorReadOnly = currentUser.role === 'mediator';
   const isShipper = currentUser.role === 'buyer';
+  const isCompany = currentUser.role === 'company';
+
+  if (isCompany) {
+    return (
+      <>
+        <CompanyLayout
+          activeNav={activeTab}
+          onNavChange={setActiveTab}
+          currentUser={currentUser}
+          onLogout={logout}
+          lang={lang}
+          onLangChange={setLang}
+        >
+          <CompanyDashboardView
+            activeNav={activeTab}
+            onNavChange={setActiveTab}
+            currentUser={currentUser}
+            trucks={sellerPublishedTrucks}
+          />
+        </CompanyLayout>
+
+        {toastMessage && (
+          <div className="fixed top-20 right-4 z-50 max-w-sm bg-[#1E293B] text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-[#16A34A] text-sm font-bold">
+            {toastMessage}
+          </div>
+        )}
+      </>
+    );
+  }
 
   if (isShipper) {
     return (
