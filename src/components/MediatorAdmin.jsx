@@ -15,6 +15,7 @@ import {
   formatIndianNumber,
 } from '../utils/finance';
 import { t } from '../i18n/translations';
+import ActivityFeedPanel from './ActivityFeedPanel';
 import { useMediator } from '../context/MediatorContext';
 import TripStatusTracker from './TripStatusTracker';
 
@@ -269,6 +270,8 @@ export default function MediatorAdmin({
           </table>
         </div>
       </section>
+
+      <ActivityFeedPanel defaultOpen />
 
       {/* Active Freight Trip Lifecycle Section */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">

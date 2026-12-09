@@ -8,14 +8,18 @@ import {
   IndianRupee,
   ShieldCheck,
   RotateCcw,
+  Route,
+  Fuel,
 } from 'lucide-react';
 import {
   calculateFreight,
   FREIGHT_TRUCK_TYPES,
   TRUCK_RATE_CONFIG,
+  FUEL_SURCHARGE_RATE,
   MAX_DISTANCE_KM,
   MAX_WEIGHT_TONS,
 } from '../utils/fareCalculator';
+import { POPULAR_CORRIDORS } from '../utils/routeMatrix';
 import { formatINR } from '../utils/finance';
 
 const INITIAL_FORM = {
@@ -42,9 +46,11 @@ function validateSingleField(rawValue, label, unit, maxLimit) {
 }
 
 export default function FareCalculator() {
+  const [selectedCorridor, setSelectedCorridor] = useState('');
   const [distanceKm, setDistanceKm] = useState(INITIAL_FORM.distanceKm);
   const [weightTons, setWeightTons] = useState(INITIAL_FORM.weightTons);
   const [truckType, setTruckType] = useState(INITIAL_FORM.truckType);
+  const [includeFuelSurcharge, setIncludeFuelSurcharge] = useState(false);
 
   const distanceError = useMemo(
     () => validateSingleField(distanceKm, 'Distance', 'km', MAX_DISTANCE_KM),
@@ -62,17 +68,32 @@ export default function FareCalculator() {
         distanceKm,
         weightTons,
         truckType,
+        includeFuelSurcharge,
       }),
-    [distanceKm, weightTons, truckType]
+    [distanceKm, weightTons, truckType, includeFuelSurcharge]
   );
 
   const activeRate = TRUCK_RATE_CONFIG[truckType];
   const commissionPercent = Math.round(breakdown.commissionRate * 100);
+  const fuelSurchargePercent = Math.round(FUEL_SURCHARGE_RATE * 100);
+
+  const handleCorridorChange = (value) => {
+    setSelectedCorridor(value);
+    if (!value) return;
+    const match = POPULAR_CORRIDORS.find(
+      (c) => `${c.routeFrom}__${c.routeTo}` === value
+    );
+    if (match) {
+      setDistanceKm(String(match.distanceKm));
+    }
+  };
 
   const handleReset = () => {
+    setSelectedCorridor('');
     setDistanceKm(INITIAL_FORM.distanceKm);
     setWeightTons(INITIAL_FORM.weightTons);
     setTruckType(INITIAL_FORM.truckType);
+    setIncludeFuelSurcharge(false);
   };
 
   return (
@@ -113,6 +134,35 @@ export default function FareCalculator() {
               Trip Parameters
             </h2>
 
+            {/* Quick Route Selector */}
+            <div>
+              <label
+                htmlFor="fare-quick-route"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+              >
+                Quick Route
+              </label>
+              <div className="relative">
+                <Route className="w-4 h-4 text-[#F97316] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  id="fare-quick-route"
+                  value={selectedCorridor}
+                  onChange={(e) => handleCorridorChange(e.target.value)}
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none bg-white text-sm sm:text-base font-bold text-[#1E293B] cursor-pointer"
+                >
+                  <option value="">Custom distance (enter manually)</option>
+                  {POPULAR_CORRIDORS.map((corridor) => {
+                    const key = `${corridor.routeFrom}__${corridor.routeTo}`;
+                    return (
+                      <option key={key} value={key}>
+                        {corridor.routeFrom} → {corridor.routeTo} ({corridor.distanceKm} km)
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            </div>
+
             {/* Distance Input */}
             <div>
               <label
@@ -131,7 +181,10 @@ export default function FareCalculator() {
                   step="any"
                   inputMode="decimal"
                   value={distanceKm}
-                  onChange={(e) => setDistanceKm(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedCorridor('');
+                    setDistanceKm(e.target.value);
+                  }}
                   placeholder="e.g. 280"
                   aria-invalid={Boolean(distanceError)}
                   className={`w-full pl-10 pr-12 py-3 rounded-xl border-2 bg-[#F8FAFC] text-base font-bold text-[#1E293B] focus:outline-none transition-colors ${
@@ -227,6 +280,31 @@ export default function FareCalculator() {
                 </p>
               )}
             </div>
+
+            {/* Fuel Surcharge Toggle */}
+            <label
+              htmlFor="fare-fuel-surcharge"
+              className="flex items-center justify-between gap-3 p-3.5 rounded-xl border-2 border-slate-200 bg-[#F8FAFC] hover:border-slate-300 cursor-pointer transition-colors"
+            >
+              <div className="flex items-start gap-2.5">
+                <Fuel className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5" />
+                <div>
+                  <span className="block text-sm font-extrabold text-[#1E293B]">
+                    Include Fuel Surcharge ({fuelSurchargePercent}%)
+                  </span>
+                  <span className="block text-xs font-semibold text-slate-500">
+                    Adds transparent {fuelSurchargePercent}% highway diesel adjustment to base freight
+                  </span>
+                </div>
+              </div>
+              <input
+                id="fare-fuel-surcharge"
+                type="checkbox"
+                checked={includeFuelSurcharge}
+                onChange={(e) => setIncludeFuelSurcharge(e.target.checked)}
+                className="w-5 h-5 accent-[#F97316] rounded cursor-pointer shrink-0"
+              />
+            </label>
           </div>
 
           {/* Right: Live Itemized Breakdown */}
@@ -266,6 +344,17 @@ export default function FareCalculator() {
                     + {formatINR(breakdown.mediatorFee)}
                   </span>
                 </div>
+
+                {includeFuelSurcharge && (
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-slate-600">
+                      Fuel Surcharge ({fuelSurchargePercent}%)
+                    </span>
+                    <span className="font-extrabold text-amber-700">
+                      + {formatINR(breakdown.fuelSurcharge)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
                   <span className="text-sm font-extrabold uppercase tracking-wide text-[#1E293B]">

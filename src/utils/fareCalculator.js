@@ -4,6 +4,7 @@
  */
 
 export const FREIGHT_COMMISSION_RATE = 0.08; // 8% transparent mediator commission
+export const FUEL_SURCHARGE_RATE = 0.05; // 5% optional diesel/highway fuel surcharge
 export const MAX_DISTANCE_KM = 20000;
 export const MAX_WEIGHT_TONS = 200;
 
@@ -45,6 +46,7 @@ function parsePositiveInput(value) {
  * @param {number|string} params.distanceKm - Trip distance in kilometers (> 0)
  * @param {number|string} params.weightTons - Load weight in metric tons (> 0)
  * @param {'Open Body'|'Container'|'Trailer'} params.truckType - Selected truck body category
+ * @param {boolean} [params.includeFuelSurcharge=false] - Whether to include 5% fuel surcharge
  * @returns {{
  *   isValid: boolean,
  *   error: string | null,
@@ -54,10 +56,16 @@ function parsePositiveInput(value) {
  *   baseFreight: number,
  *   commissionRate: number,
  *   mediatorFee: number,
+ *   fuelSurcharge: number,
  *   netPayable: number
  * }}
  */
-export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
+export function calculateFreight({
+  distanceKm,
+  weightTons,
+  truckType,
+  includeFuelSurcharge = false,
+} = {}) {
   const parsedDistance = parsePositiveInput(distanceKm);
   const parsedWeight = parsePositiveInput(weightTons);
   const rateConfig = TRUCK_RATE_CONFIG[truckType];
@@ -97,6 +105,7 @@ export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
       baseFreight: 0,
       commissionRate: FREIGHT_COMMISSION_RATE,
       mediatorFee: 0,
+      fuelSurcharge: 0,
       netPayable: 0,
     };
   }
@@ -104,9 +113,17 @@ export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
   const perKmTotal = rateConfig.ratePerKm + parsedWeight * rateConfig.ratePerTonKm;
   const baseFreight = Math.round(parsedDistance * perKmTotal);
   const mediatorFee = Math.round(baseFreight * FREIGHT_COMMISSION_RATE);
-  const netPayable = baseFreight + mediatorFee;
+  const fuelSurcharge = includeFuelSurcharge
+    ? Math.round(baseFreight * FUEL_SURCHARGE_RATE)
+    : 0;
+  const netPayable = baseFreight + mediatorFee + fuelSurcharge;
 
-  if (!Number.isFinite(baseFreight) || !Number.isFinite(mediatorFee) || !Number.isFinite(netPayable)) {
+  if (
+    !Number.isFinite(baseFreight) ||
+    !Number.isFinite(mediatorFee) ||
+    !Number.isFinite(fuelSurcharge) ||
+    !Number.isFinite(netPayable)
+  ) {
     return {
       isValid: false,
       error: 'Calculated freight exceeds safe numeric limits.',
@@ -116,6 +133,7 @@ export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
       baseFreight: 0,
       commissionRate: FREIGHT_COMMISSION_RATE,
       mediatorFee: 0,
+      fuelSurcharge: 0,
       netPayable: 0,
     };
   }
@@ -129,6 +147,7 @@ export function calculateFreight({ distanceKm, weightTons, truckType } = {}) {
     baseFreight,
     commissionRate: FREIGHT_COMMISSION_RATE,
     mediatorFee,
+    fuelSurcharge,
     netPayable,
   };
 }
@@ -153,6 +172,7 @@ function toFiniteNumber(value, fallback = 0) {
  *   baseFreight: number,
  *   commissionRate: number,
  *   mediatorFee: number,
+ *   fuelSurcharge: number,
  *   netPayable: number,
  *   status: string,
  *   generatedAt: string
@@ -176,13 +196,18 @@ export function formatTripInvoice(booking = {}, lorry = {}, load = {}) {
   let baseFreight = 0;
   let commissionRate = FREIGHT_COMMISSION_RATE;
   let mediatorFee = 0;
+  let fuelSurcharge = 0;
   let netPayable = 0;
 
   if (rawFare && typeof rawFare === 'object') {
     baseFreight = toFiniteNumber(rawFare.baseFreight, 0);
     commissionRate = toFiniteNumber(rawFare.commissionRate, FREIGHT_COMMISSION_RATE);
     mediatorFee = toFiniteNumber(rawFare.mediatorFee, 0);
-    netPayable = toFiniteNumber(rawFare.netPayable, baseFreight + mediatorFee);
+    fuelSurcharge = toFiniteNumber(rawFare.fuelSurcharge, 0);
+    netPayable = toFiniteNumber(
+      rawFare.netPayable,
+      baseFreight + mediatorFee + fuelSurcharge
+    );
   } else if (typeof rawFare === 'number' && Number.isFinite(rawFare) && rawFare > 0) {
     netPayable = Math.round(rawFare);
     baseFreight = Math.round(netPayable / (1 + FREIGHT_COMMISSION_RATE));
@@ -207,6 +232,7 @@ export function formatTripInvoice(booking = {}, lorry = {}, load = {}) {
     baseFreight,
     commissionRate,
     mediatorFee,
+    fuelSurcharge,
     netPayable,
     status: safeBooking.status || safeLoad.status || safeLorry.status || 'Matched',
     generatedAt,
