@@ -1,3 +1,4 @@
+// @vitest-environment node
 import http from 'node:http';
 import { PassThrough } from 'node:stream';
 import jwt from 'jsonwebtoken';

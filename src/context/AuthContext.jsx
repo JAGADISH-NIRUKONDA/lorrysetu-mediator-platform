@@ -53,7 +53,7 @@ function sanitizeUserRecord(rawUser) {
   const { password: _pwd, passwordHash: _ph, password_hash: _phSnake, ...safe } = rawUser;
   return {
     ...safe,
-    dashboardRole: getDashboardRole(safe.role),
+    dashboardRole: safe.dashboardRole || getDashboardRole(safe.role),
   };
 }
 
@@ -87,6 +87,8 @@ export function AuthProvider({ children }) {
   const [authToken, setAuthToken] = useState(loadStoredToken);
   const [currentUser, setCurrentUser] = useState(loadStoredUser);
   const [authChecking, setAuthChecking] = useState(() => Boolean(loadStoredToken()));
+  const [sessionVerified, setSessionVerified] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState('');
   const verifiedTokenRef = useRef(null);
 
   useEffect(() => {
@@ -117,10 +119,17 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!authToken) {
       verifiedTokenRef.current = null;
+      setSessionVerified(false);
       setAuthChecking(false);
       return undefined;
     }
-    if (verifiedTokenRef.current === authToken || typeof fetch !== 'function') {
+    if (verifiedTokenRef.current === authToken) {
+      setSessionVerified(true);
+      setAuthChecking(false);
+      return undefined;
+    }
+    if (typeof fetch !== 'function') {
+      setSessionVerified(false);
       setAuthChecking(false);
       return undefined;
     }
@@ -133,14 +142,20 @@ export function AuthProvider({ children }) {
         if (!active) return;
         if (res.status === 401 || res.status === 403) {
           verifiedTokenRef.current = null;
+          setSessionVerified(false);
           setAuthToken(null);
           setCurrentUser(null);
+          setSessionNotice('Your session has expired or is invalid. Please sign in again.');
           return;
         }
         if (res.ok && res.user) {
           verifiedTokenRef.current = authToken;
+          setSessionVerified(true);
+          setSessionNotice('');
           setCurrentUser(sanitizeUserRecord(res.user));
+          return;
         }
+        setSessionVerified(false);
       })
       .finally(() => {
         if (active) setAuthChecking(false);
@@ -189,6 +204,8 @@ export function AuthProvider({ children }) {
     }
 
     verifiedTokenRef.current = res.token;
+    setSessionVerified(true);
+    setSessionNotice('');
     setAuthChecking(false);
     setAuthToken(res.token);
     setCurrentUser(safeUser);
@@ -196,7 +213,7 @@ export function AuthProvider({ children }) {
       ok: true,
       status: res.status,
       user: safeUser,
-      message: res.message,
+      message: res.message || 'Signed in successfully.',
     };
   };
 
@@ -260,6 +277,8 @@ export function AuthProvider({ children }) {
     const safeUser = sanitizeUserRecord(res.user);
     if (res.token && safeUser) {
       verifiedTokenRef.current = res.token;
+      setSessionVerified(true);
+      setSessionNotice('');
       setAuthChecking(false);
       setAuthToken(res.token);
       setCurrentUser(safeUser);
@@ -269,26 +288,34 @@ export function AuthProvider({ children }) {
       ok: true,
       status: res.status,
       user: safeUser,
-      message: res.message,
+      message: res.message || 'Registration successful!',
     };
   };
 
   const logout = () => {
     verifiedTokenRef.current = null;
+    setSessionVerified(false);
+    setSessionNotice('');
     setAuthChecking(false);
     setAuthToken(null);
     setCurrentUser(null);
   };
 
-  const isAuthenticated = Boolean(currentUser && authToken && !authChecking);
+  const clearSessionNotice = () => setSessionNotice('');
+
+  const isAuthenticated = Boolean(
+    currentUser && authToken && sessionVerified && !authChecking
+  );
 
   return (
     <AuthContext.Provider
       value={{
         currentUser: isAuthenticated ? currentUser : null,
-        authToken,
+        authToken: isAuthenticated ? authToken : null,
         isAuthenticated,
         authChecking,
+        sessionNotice,
+        clearSessionNotice,
         demoUsers: DEMO_USERS,
         login,
         loginDemo,
