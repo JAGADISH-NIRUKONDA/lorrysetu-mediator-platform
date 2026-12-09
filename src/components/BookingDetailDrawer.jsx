@@ -18,6 +18,8 @@ import {
   formatBookingDuration,
 } from '../utils/bookingTimeline';
 import { formatINR } from '../utils/finance';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import BackhaulSuggestions from './BackhaulSuggestions';
 
 const STATUS_BADGES = {
   Requested: 'bg-orange-100 text-[#F97316]',
@@ -54,11 +56,18 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
     setCancelError('');
   }, [booking?.bookingRef, booking?.status]);
 
+  useKeyboardShortcuts({
+    onEscape: () => {
+      if (booking && onClose) {
+        onClose();
+      }
+    },
+  });
+
   if (!booking) return null;
 
   const canCancel = booking.status === 'Matched';
   const isCancelled = booking.status === 'Cancelled';
-
   const routeFrom =
     booking.routeFrom || load?.routeFrom || lorry?.routeFrom || 'N/A';
   const routeTo = booking.routeTo || load?.routeTo || lorry?.routeTo || 'N/A';
@@ -308,7 +317,6 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
               </div>
             </div>
           </section>
-
           {/* Inline Match Cancellation Confirmation (only when status === "Matched") */}
           {canCancel && isCancelling && (
             <form
@@ -357,10 +365,13 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
               </div>
             </form>
           )}
+
+          {/* Backhaul Return-Load Opportunities */}
+          <BackhaulSuggestions booking={booking} lorry={lorry} />
         </div>
 
         {/* Drawer Footer */}
-        <div className="p-4 sm:p-5 border-t border-slate-200 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="p-4 sm:p-5 border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={handleCopySummary}
