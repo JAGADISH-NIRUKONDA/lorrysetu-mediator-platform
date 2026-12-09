@@ -1,61 +1,81 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { normalizeIndianMobile, validateRegistration } from '../utils/registerValidation';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import {
+  fetchCurrentUser,
+  loginUser,
+  registerUser,
+} from '../services/authApi';
+import {
+  getDashboardRole,
+  validateLoginInput,
+  validateRegistrationInput,
+} from '../utils/authValidation';
 
-const USERS_STORAGE_KEY = 'lorrysetu_users_v1';
-const CURRENT_USER_KEY = 'lorrysetu_current_user_v1';
+export const CURRENT_USER_KEY = 'lorrysetu_current_user_v1';
+export const AUTH_TOKEN_KEY = 'lorrysetu_auth_token_v1';
 
 const env = import.meta.env || {};
 
 export const DEMO_USERS = [
   {
     id: 'USR-BUYER-1',
-    fullName: env.VITE_BUYER_NAME || 'Demo Buyer',
-    username: env.VITE_BUYER_USERNAME || 'demo_buyer',
-    email: env.VITE_BUYER_EMAIL || 'buyer@example.com',
-    password: env.VITE_BUYER_PASSWORD || 'demo_pass',
-    role: 'buyer',
-    phone: '+91 98490 67123',
+    fullName: env.VITE_BUYER_NAME || 'Demo Customer',
+    username: env.VITE_BUYER_USERNAME || '',
+    email: env.VITE_BUYER_EMAIL || '',
+    mobile: env.VITE_BUYER_MOBILE || '9849067123',
+    password: env.VITE_BUYER_PASSWORD || '',
+    role: 'customer',
+    dashboardRole: 'buyer',
   },
   {
     id: 'USR-SELLER-1',
-    fullName: env.VITE_SELLER_NAME || 'Demo Seller',
-    username: env.VITE_SELLER_USERNAME || 'demo_seller',
-    email: env.VITE_SELLER_EMAIL || 'seller@example.com',
-    password: env.VITE_SELLER_PASSWORD || 'demo_pass',
-    role: 'seller',
-    phone: '+91 98481 22490',
+    fullName: env.VITE_SELLER_NAME || 'Demo Truck Owner',
+    username: env.VITE_SELLER_USERNAME || '',
+    email: env.VITE_SELLER_EMAIL || '',
+    mobile: env.VITE_SELLER_MOBILE || '9848122490',
+    password: env.VITE_SELLER_PASSWORD || '',
+    role: 'truck_owner',
+    dashboardRole: 'seller',
   },
   {
     id: 'USR-ADMIN-1',
     fullName: env.VITE_MEDIATOR_NAME || 'Demo Mediator',
-    username: env.VITE_MEDIATOR_USERNAME || 'demo_mediator',
-    email: env.VITE_MEDIATOR_EMAIL || 'mediator@example.com',
-    password: env.VITE_MEDIATOR_PASSWORD || 'demo_pass',
+    username: env.VITE_MEDIATOR_USERNAME || '',
+    email: env.VITE_MEDIATOR_EMAIL || '',
+    mobile: env.VITE_MEDIATOR_MOBILE || '9848020200',
+    password: env.VITE_MEDIATOR_PASSWORD || '',
     role: 'mediator',
-    phone: '+91 98480 20200',
+    dashboardRole: 'mediator',
   },
 ];
 
-function loadInitialUsers() {
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (!raw) return DEMO_USERS;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEMO_USERS;
+function sanitizeUserRecord(rawUser) {
+  if (!rawUser || typeof rawUser !== 'object') return null;
+  const { password: _pwd, passwordHash: _ph, password_hash: _phSnake, ...safe } = rawUser;
+  return {
+    ...safe,
+    dashboardRole: safe.dashboardRole || getDashboardRole(safe.role),
+  };
+}
 
-    // Keep custom signups and refresh demo users from active .env config
-    const demoIds = new Set(DEMO_USERS.map((d) => d.id));
-    const customUsers = parsed.filter((u) => !demoIds.has(u.id));
-    return [...DEMO_USERS, ...customUsers];
+function loadStoredToken() {
+  try {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    return token && token.trim() ? token.trim() : null;
   } catch {
-    return DEMO_USERS;
+    return null;
   }
 }
 
-function loadCurrentUser() {
+function loadStoredUser() {
   try {
+    // Only restore cached profile when an auth JWT is also present
+    if (!loadStoredToken()) {
+      localStorage.removeItem(CURRENT_USER_KEY);
+      return null;
+    }
     const raw = localStorage.getItem(CURRENT_USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    return sanitizeUserRecord(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -64,133 +84,238 @@ function loadCurrentUser() {
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [users, setUsers] = useState(loadInitialUsers);
-  const [currentUser, setCurrentUser] = useState(loadCurrentUser);
+  const [authToken, setAuthToken] = useState(loadStoredToken);
+  const [currentUser, setCurrentUser] = useState(loadStoredUser);
+  const [authChecking, setAuthChecking] = useState(() => Boolean(loadStoredToken()));
+  const [sessionVerified, setSessionVerified] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState('');
+  const verifiedTokenRef = useRef(null);
 
   useEffect(() => {
     try {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [users]);
-
-  useEffect(() => {
-    try {
-      if (currentUser) {
+      if (currentUser && authToken) {
         localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
       } else {
         localStorage.removeItem(CURRENT_USER_KEY);
       }
     } catch {
-      // Ignore storage errors
+      // Ignore storage quota errors
     }
-  }, [currentUser]);
+  }, [currentUser, authToken]);
 
-  const login = ({ identifier, password }) => {
-    const cleanId = (identifier || '').trim().toLowerCase();
-    const { isValid: isMobileId, normalized: mobileId } = normalizeIndianMobile(identifier);
-    const matched = users.find((u) => {
-      const userMobile = normalizeIndianMobile(u.phone || u.mobile || '').normalized;
-      return (
-        (u.email.toLowerCase() === cleanId ||
-          (u.username && u.username.toLowerCase() === cleanId) ||
-          (isMobileId && userMobile === mobileId)) &&
-        u.password === password
-      );
+  useEffect(() => {
+    try {
+      if (authToken) {
+        localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+      } else {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [authToken]);
+
+  // Verify existing JWT session restored from storage against backend API
+  useEffect(() => {
+    if (!authToken) {
+      verifiedTokenRef.current = null;
+      setSessionVerified(false);
+      setAuthChecking(false);
+      return undefined;
+    }
+    if (verifiedTokenRef.current === authToken) {
+      setSessionVerified(true);
+      setAuthChecking(false);
+      return undefined;
+    }
+    if (typeof fetch !== 'function') {
+      setSessionVerified(false);
+      setAuthChecking(false);
+      return undefined;
+    }
+
+    let active = true;
+    setAuthChecking(true);
+
+    fetchCurrentUser(authToken)
+      .then((res) => {
+        if (!active) return;
+        if (res.status === 401 || res.status === 403) {
+          verifiedTokenRef.current = null;
+          setSessionVerified(false);
+          setAuthToken(null);
+          setCurrentUser(null);
+          setSessionNotice('Your session has expired or is invalid. Please sign in again.');
+          return;
+        }
+        if (res.ok && res.user) {
+          verifiedTokenRef.current = authToken;
+          setSessionVerified(true);
+          setSessionNotice('');
+          setCurrentUser(sanitizeUserRecord(res.user));
+          return;
+        }
+        setSessionVerified(false);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authToken]);
+
+  const login = async ({ identifier, email, password }) => {
+    const rawIdentifier = identifier ?? email ?? '';
+    const validation = validateLoginInput({ identifier: rawIdentifier, password });
+    if (!validation.valid) {
+      const firstError = Object.values(validation.errors)[0];
+      return {
+        ok: false,
+        status: 400,
+        error: firstError,
+        fieldErrors: validation.errors,
+      };
+    }
+
+    const res = await loginUser({
+      identifier: validation.normalizedIdentifier,
+      password,
     });
 
-    if (!matched) {
-      return { ok: false, errorKey: 'authInvalidCredentials' };
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: res.error,
+        fieldErrors: res.fieldErrors || {},
+      };
     }
 
-    const { password: _pwd, ...safeUser } = matched;
+    const safeUser = sanitizeUserRecord(res.user);
+    if (!res.token || !safeUser) {
+      return {
+        ok: false,
+        status: 500,
+        error: 'Invalid authentication response from server.',
+        fieldErrors: {},
+      };
+    }
+
+    verifiedTokenRef.current = res.token;
+    setSessionVerified(true);
+    setSessionNotice('');
+    setAuthChecking(false);
+    setAuthToken(res.token);
     setCurrentUser(safeUser);
-    return { ok: true, user: safeUser };
+    return {
+      ok: true,
+      status: res.status,
+      user: safeUser,
+      message: res.message || 'Signed in successfully.',
+    };
   };
 
-  const loginDemo = (role) => {
-    const demo = DEMO_USERS.find((u) => u.role === role);
-    if (!demo) return { ok: false };
-    const { password: _pwd, ...safeUser } = demo;
-    setCurrentUser(safeUser);
-    return { ok: true, user: safeUser };
+  const loginDemo = async (role) => {
+    const demo = DEMO_USERS.find(
+      (u) => u.role === role || u.dashboardRole === role
+    );
+    if (!demo || !demo.email || !demo.password) {
+      return {
+        ok: false,
+        error: 'Demo credentials are not configured in environment variables.',
+      };
+    }
+    return login({ identifier: demo.email, password: demo.password });
   };
 
-  const signup = ({
+  const signup = async ({
     fullName,
-    username,
     email,
     mobile,
-    phone,
     password,
     confirmPassword,
     role,
   }) => {
-    const rawMobile = mobile || phone || '';
-    const validation = validateRegistration({
+    const validation = validateRegistrationInput({
       fullName,
       email,
-      mobile: rawMobile,
+      mobile,
       password,
-      confirmPassword: confirmPassword !== undefined ? confirmPassword : password,
+      confirmPassword,
       role,
     });
-
-    if (!validation.isValid) {
-      const firstKey = Object.values(validation.errorKeys)[0] || 'authMissingFields';
+    if (!validation.valid) {
+      const firstError = Object.values(validation.errors)[0];
       return {
         ok: false,
-        errorKey: firstKey,
-        fieldErrorKeys: validation.errorKeys,
+        status: 400,
+        error: firstError,
+        fieldErrors: validation.errors,
       };
     }
 
-    const {
-      fullName: cleanName,
-      email: cleanEmail,
-      mobile: cleanMobile,
-      role: cleanRole,
-    } = validation.normalized;
-    const cleanUsername = (username || cleanEmail.split('@')[0] || '')
-      .trim()
-      .toLowerCase();
-
-    const duplicate = users.some((u) => {
-      const existingMobile = normalizeIndianMobile(u.phone || u.mobile || '').normalized;
-      return (
-        u.email.toLowerCase() === cleanEmail ||
-        (cleanMobile && existingMobile === cleanMobile)
-      );
+    const res = await registerUser({
+      fullName: validation.normalized.fullName,
+      email: validation.normalized.email,
+      mobile: validation.normalized.mobile,
+      password,
+      confirmPassword,
+      role: validation.normalized.role,
     });
-    if (duplicate) {
-      return { ok: false, errorKey: 'authDuplicateUser' };
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: res.error,
+        fieldErrors: res.fieldErrors || {},
+      };
     }
 
-    const newUser = {
-      id: `USR-${Date.now().toString().slice(-5)}`,
-      fullName: cleanName,
-      username: cleanUsername,
-      email: cleanEmail,
-      password,
-      role: cleanRole,
-      phone: `+91 ${cleanMobile}`,
-    };
+    const safeUser = sanitizeUserRecord(res.user);
+    if (res.token && safeUser) {
+      verifiedTokenRef.current = res.token;
+      setSessionVerified(true);
+      setSessionNotice('');
+      setAuthChecking(false);
+      setAuthToken(res.token);
+      setCurrentUser(safeUser);
+    }
 
-    setUsers((prev) => [...prev, newUser]);
-    const { password: _pwd, ...safeUser } = newUser;
-    setCurrentUser(safeUser);
-    return { ok: true, user: safeUser };
+    return {
+      ok: true,
+      status: res.status,
+      user: safeUser,
+      message: res.message || 'Registration successful!',
+    };
   };
 
   const logout = () => {
+    verifiedTokenRef.current = null;
+    setSessionVerified(false);
+    setSessionNotice('');
+    setAuthChecking(false);
+    setAuthToken(null);
     setCurrentUser(null);
   };
+
+  const clearSessionNotice = () => setSessionNotice('');
+
+  const isAuthenticated = Boolean(
+    currentUser && authToken && sessionVerified && !authChecking
+  );
 
   return (
     <AuthContext.Provider
       value={{
-        currentUser,
+        currentUser: isAuthenticated ? currentUser : null,
+        authToken: isAuthenticated ? authToken : null,
+        isAuthenticated,
+        authChecking,
+        sessionNotice,
+        clearSessionNotice,
         demoUsers: DEMO_USERS,
         login,
         loginDemo,
