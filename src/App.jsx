@@ -24,6 +24,7 @@ import {
   normalizePathname,
   pathForTab,
   readRedirectParam,
+  readResetTokenParam,
   resolveRoute,
   sanitizeRedirectPath,
 } from './utils/protectedRoutes';
@@ -375,19 +376,47 @@ export default function App() {
     ? `?redirect=${encodeURIComponent(pendingRedirect)}`
     : '';
 
-  const renderAuthPage = () => (
-    <AuthPage
-      lang={lang}
-      onLangChange={setLang}
-      initialMode={resolvedRoute.page === 'register' ? 'signup' : 'login'}
-      onModeChange={(nextMode) =>
-        navigateTo(nextMode === 'signup' ? '/register' : '/login', {
-          replace: true,
-          search: authRedirectSearch,
-        })
-      }
-    />
-  );
+  const renderAuthPage = () => {
+    const authInitialMode =
+      resolvedRoute.page === 'register'
+        ? 'signup'
+        : resolvedRoute.page === 'forgot_password'
+          ? 'forgot'
+          : resolvedRoute.page === 'reset_password'
+            ? 'reset'
+            : 'login';
+    const resetToken =
+      resolvedRoute.page === 'reset_password' && typeof window !== 'undefined'
+        ? readResetTokenParam(window.location.search)
+        : '';
+
+    return (
+      <AuthPage
+        lang={lang}
+        onLangChange={setLang}
+        initialMode={authInitialMode}
+        resetToken={resetToken}
+        onForgotPassword={() => navigateTo('/forgot-password')}
+        onModeChange={(nextMode) => {
+          const target =
+            nextMode === 'signup'
+              ? '/register'
+              : nextMode === 'forgot'
+                ? '/forgot-password'
+                : nextMode === 'reset'
+                  ? '/reset-password'
+                  : '/login';
+          navigateTo(target, {
+            replace: true,
+            search:
+              nextMode === 'login' || nextMode === 'signup'
+                ? authRedirectSearch
+                : '',
+          });
+        }}
+      />
+    );
+  };
 
   // Unknown routes render clean 404 without causing redirect loops
   if (resolvedRoute.type === 'not_found' && !authChecking) {

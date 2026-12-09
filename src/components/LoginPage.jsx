@@ -28,6 +28,7 @@ function loadRememberedEmail() {
 export default function LoginPage({
   lang = 'en',
   onSwitchToRegister,
+  onForgotPassword,
   embedded = false,
 }) {
   const { login, sessionNotice, clearSessionNotice } = useAuth();
@@ -304,7 +305,11 @@ export default function LoginPage({
             href="#forgot-password"
             onClick={(e) => {
               e.preventDefault();
-              setShowForgotHelp((prev) => !prev);
+              if (onForgotPassword) {
+                onForgotPassword();
+              } else {
+                setShowForgotHelp((prev) => !prev);
+              }
             }}
             className="text-xs sm:text-sm font-bold text-[#F97316] hover:text-[#EA580C] underline-offset-4 hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] rounded px-1"
           >
