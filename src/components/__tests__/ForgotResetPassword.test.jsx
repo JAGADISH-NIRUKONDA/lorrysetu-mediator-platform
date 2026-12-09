@@ -204,4 +204,120 @@ describe('PR #60: Forgot Password & Reset Password UI Flow', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/missing or incomplete/i);
     expect(screen.getByRole('button', { name: /update password/i })).toBeDisabled();
   });
+
+  it('validates empty fields, tracks password strength progress, handles loading/API error states, and supports TE/HI translations', async () => {
+    let resolveReset;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveReset = resolve;
+        })
+    );
+    const onBackToLogin = vi.fn();
+
+    const { rerender } = render(
+      <ResetPasswordPage
+        lang="en"
+        initialToken={'d'.repeat(64)}
+        onBackToLogin={onBackToLogin}
+      />
+    );
+
+    const newPwd = screen.getByLabelText(/^New Password$/i);
+    const confirmPwd = screen.getByLabelText(/^Confirm New Password$/i);
+    const submitBtn = screen.getByRole('button', { name: /update password/i });
+
+    // Initial strength indicator
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.getByTestId('reset-password-strength-label')).toHaveTextContent(
+      /not entered/i
+    );
+
+    // Empty password validation blocks submit & focuses password field
+    fireEvent.click(submitBtn);
+    expect(document.getElementById('reset-password-error')).toHaveTextContent(
+      /password is required/i
+    );
+    expect(document.getElementById('reset-confirm-password-error')).toHaveTextContent(
+      /please confirm your password/i
+    );
+    expect(document.activeElement).toBe(newPwd);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Weak -> Good -> Strong strength progression + live match cue
+    fireEvent.change(newPwd, { target: { value: 'abc' } });
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+    expect(screen.getByTestId('reset-password-strength-label')).toHaveTextContent(
+      /weak/i
+    );
+
+    fireEvent.change(newPwd, { target: { value: 'Reset123' } });
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '4');
+    expect(screen.getByTestId('reset-password-strength-label')).toHaveTextContent(
+      /good/i
+    );
+
+    fireEvent.change(newPwd, { target: { value: 'Reset@2026' } });
+    fireEvent.change(confirmPwd, { target: { value: 'Reset@2026' } });
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '5');
+    expect(screen.getByTestId('reset-password-strength-label')).toHaveTextContent(
+      /strong/i
+    );
+    expect(screen.getByText(/passwords match/i)).toBeInTheDocument();
+
+    // Loading state + API error feedback
+    fireEvent.click(submitBtn);
+    fireEvent.click(submitBtn);
+    const loadingBtn = await screen.findByRole('button', {
+      name: /updating password/i,
+    });
+    expect(loadingBtn).toBeDisabled();
+    expect(loadingBtn).toHaveAttribute('aria-busy', 'true');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    resolveReset({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        ok: false,
+        error: 'This password reset link has expired. Please request a new one.',
+      }),
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/expired/i);
+    expect(screen.getByRole('button', { name: /update password/i })).not.toBeDisabled();
+
+    // Back to Sign In navigation
+    fireEvent.click(screen.getByRole('button', { name: /back to sign in/i }));
+    expect(onBackToLogin).toHaveBeenCalledTimes(1);
+
+    // Telugu and Hindi localization
+    rerender(
+      <ResetPasswordPage
+        lang="te"
+        initialToken={'d'.repeat(64)}
+        onBackToLogin={onBackToLogin}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: /కొత్త పాస్‌వర్డ్ సృష్టించండి/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /పాస్‌వర్డ్ అప్‌డేట్ చేయండి/i })
+    ).toBeInTheDocument();
+
+    rerender(
+      <ResetPasswordPage
+        lang="hi"
+        initialToken={'d'.repeat(64)}
+        onBackToLogin={onBackToLogin}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: /नया पासवर्ड बनाएं/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /पासवर्ड अपडेट करें/i })
+    ).toBeInTheDocument();
+  });
 });
