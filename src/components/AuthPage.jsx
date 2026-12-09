@@ -488,13 +488,14 @@ export default function AuthPage({
                     <button
                       type="button"
                       onClick={() => setShowLoginPassword((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#1E293B] cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-[#F97316] cursor-pointer"
                       aria-label={
                         showLoginPassword
                           ? 'Hide login password'
                           : 'Show login password'
                       }
                       aria-pressed={showLoginPassword}
+                      aria-controls="login-password"
                     >
                       {showLoginPassword ? (
                         <EyeOff className="w-5 h-5" />
@@ -651,13 +652,14 @@ export default function AuthPage({
                       <button
                         type="button"
                         onClick={() => setShowSignupPassword((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#1E293B] cursor-pointer"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-[#F97316] cursor-pointer"
                         aria-label={
                           showSignupPassword
                             ? 'Hide registration password'
                             : 'Show registration password'
                         }
                         aria-pressed={showSignupPassword}
+                        aria-controls="signup-password"
                       >
                         {showSignupPassword ? (
                           <EyeOff className="w-5 h-5" />
@@ -701,13 +703,14 @@ export default function AuthPage({
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#1E293B] cursor-pointer"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-[#F97316] cursor-pointer"
                         aria-label={
                           showConfirmPassword
                             ? 'Hide confirm password'
                             : 'Show confirm password'
                         }
                         aria-pressed={showConfirmPassword}
+                        aria-controls="signup-confirm-password"
                       >
                         {showConfirmPassword ? (
                           <EyeOff className="w-5 h-5" />

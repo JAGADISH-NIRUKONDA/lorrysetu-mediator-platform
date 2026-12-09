@@ -379,9 +379,10 @@ export default function RegistrationPage({
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#1E293B] transition-colors cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-[#F97316] transition-colors cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 aria-pressed={showPassword}
+                aria-controls="reg-password"
               >
                 {showPassword ? (
                   <EyeOff className="w-4 h-4" />
@@ -436,13 +437,14 @@ export default function RegistrationPage({
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#1E293B] transition-colors cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-[#1E293B] focus-visible:outline-2 focus-visible:outline-[#F97316] transition-colors cursor-pointer"
                 aria-label={
                   showConfirmPassword
                     ? 'Hide confirm password'
                     : 'Show confirm password'
                 }
                 aria-pressed={showConfirmPassword}
+                aria-controls="reg-confirm-password"
               >
                 {showConfirmPassword ? (
                   <EyeOff className="w-4 h-4" />
