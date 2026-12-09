@@ -15,6 +15,8 @@ import { SearchFilterPreview } from './components/SearchFilterBar';
 import ToastNotification from './components/ToastNotification';
 import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
+import CompanyLayout from './components/company/CompanyLayout';
+import CompanyDashboardView from './components/company/CompanyDashboardView';
 import ChangePasswordPage from './components/ChangePasswordPage';
 import LogoutConfirmationDialog from './components/LogoutConfirmationDialog';
 import SessionExpiryWarningDialog from './components/SessionExpiryWarningDialog';
@@ -56,6 +58,17 @@ function pickTruckImage(brand, bodyType) {
   return '/trucks/ashok-leyland-4825.jpg';
 }
 
+const COMPANY_NAV_TABS = new Set([
+  'overview',
+  'fleet',
+  'drivers',
+  'staff',
+  'bookings',
+  'allocation',
+  'earnings',
+  'reports',
+  'settings',
+]);
 export default function App() {
   const {
     currentUser,
@@ -692,8 +705,34 @@ export default function App() {
   const activeNegCount = negotiations.filter((n) => n.status !== 'Deal Locked').length;
   const isMediatorReadOnly = currentDashboardRole === 'mediator';
   const isShipper = currentDashboardRole === 'buyer';
+  const isCompany = currentUser?.role === 'company';
+  const companyActiveNav = COMPANY_NAV_TABS.has(activeTab) ? activeTab : 'overview';
 
-  const protectedContent = isShipper ? (
+  const protectedContent = isCompany ? (
+    <>
+      <CompanyLayout
+        activeNav={companyActiveNav}
+        onNavChange={setActiveTab}
+        currentUser={currentUser}
+        onLogout={handleRequestLogout}
+        lang={lang}
+        onLangChange={setLang}
+      >
+        <CompanyDashboardView
+          activeNav={companyActiveNav}
+          onNavChange={setActiveTab}
+          currentUser={currentUser}
+          trucks={sellerPublishedTrucks}
+        />
+      </CompanyLayout>
+
+      {toastMessage && (
+        <div className="fixed top-20 right-4 z-50 max-w-sm bg-[#1E293B] text-white px-4 py-3 rounded-xl shadow-xl border-l-4 border-[#16A34A] text-sm font-bold">
+          {toastMessage}
+        </div>
+      )}
+    </>
+  ) : isShipper ? (
     <>
       <ShipperLayout
         activeNav={activeTab}
