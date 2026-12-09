@@ -1,6 +1,6 @@
 import { getDashboardRole } from './authValidation';
 
-export const PUBLIC_PATHS = new Set(['/', '/login', '/register']);
+export const PUBLIC_PATHS = new Set(['/', '/login', '/register', '/forgot-password']);
 
 export const PROTECTED_ROUTE_TABLE = {
   '/dashboard': {
@@ -121,6 +121,9 @@ export function resolveRoute(pathname) {
   }
   if (clean === '/register') {
     return { type: 'public', page: 'register', path: '/register' };
+  }
+  if (clean === '/forgot-password') {
+    return { type: 'public', page: 'forgot_password', path: '/forgot-password' };
   }
 
   const protectedMatch = PROTECTED_ROUTE_TABLE[clean];

@@ -375,19 +375,35 @@ export default function App() {
     ? `?redirect=${encodeURIComponent(pendingRedirect)}`
     : '';
 
-  const renderAuthPage = () => (
-    <AuthPage
-      lang={lang}
-      onLangChange={setLang}
-      initialMode={resolvedRoute.page === 'register' ? 'signup' : 'login'}
-      onModeChange={(nextMode) =>
-        navigateTo(nextMode === 'signup' ? '/register' : '/login', {
-          replace: true,
-          search: authRedirectSearch,
-        })
-      }
-    />
-  );
+  const renderAuthPage = () => {
+    const authInitialMode =
+      resolvedRoute.page === 'register'
+        ? 'signup'
+        : resolvedRoute.page === 'forgot_password'
+          ? 'forgot'
+          : 'login';
+
+    return (
+      <AuthPage
+        lang={lang}
+        onLangChange={setLang}
+        initialMode={authInitialMode}
+        onForgotPassword={() => navigateTo('/forgot-password')}
+        onModeChange={(nextMode) => {
+          const target =
+            nextMode === 'signup'
+              ? '/register'
+              : nextMode === 'forgot'
+                ? '/forgot-password'
+                : '/login';
+          navigateTo(target, {
+            replace: true,
+            search: nextMode === 'forgot' ? '' : authRedirectSearch,
+          });
+        }}
+      />
+    );
+  };
 
   // Unknown routes render clean 404 without causing redirect loops
   if (resolvedRoute.type === 'not_found' && !authChecking) {
