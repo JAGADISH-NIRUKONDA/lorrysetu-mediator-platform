@@ -2,9 +2,10 @@
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { AuthProvider, useAuth } from '../../context/AuthContext';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AUTH_TOKEN_KEY, AuthProvider, useAuth } from '../../context/AuthContext';
 import AuthPage from '../AuthPage';
+import LoginPage from '../LoginPage';
 
 function TestAuthShell() {
   const { currentUser } = useAuth();
@@ -20,7 +21,7 @@ function TestAuthShell() {
 
 function getLoginSubmitButton() {
   const submitBtn = screen
-    .getAllByRole('button', { name: /^sign in$/i })
+    .getAllByRole('button', { name: /^(sign in|signing in\.\.\.)$/i })
     .find((btn) => btn.getAttribute('type') === 'submit');
   if (!submitBtn) {
     throw new Error('Login submit button not found');
@@ -28,17 +29,20 @@ function getLoginSubmitButton() {
   return submitBtn;
 }
 
-describe('AuthPage Login Form Validation', () => {
+describe('PR #57: AuthPage & LoginPage Login Form Validation', () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.restoreAllMocks();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     cleanup();
+    vi.restoreAllMocks();
   });
 
-  it('shows errors below both fields on empty submit and prevents login', () => {
+  it('shows errors below both fields on empty submit, focuses first invalid field, and never calls login API', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
     render(
       <AuthProvider>
         <TestAuthShell />
@@ -47,84 +51,148 @@ describe('AuthPage Login Form Validation', () => {
 
     fireEvent.click(getLoginSubmitButton());
 
-    expect(screen.getByText(/please enter your email address\./i)).toBeInTheDocument();
-    expect(screen.getByText(/please enter your password\./i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Email Address$/i)).toHaveAttribute(
-      'aria-invalid',
-      'true'
+    const identifierInput = screen.getByLabelText(/email address or mobile number/i);
+    const passwordInput = screen.getByLabelText(/^Password$/i);
+
+    expect(document.getElementById('login-identifier-error')).toHaveTextContent(
+      /email address or mobile number is required/i
     );
-    expect(screen.getByLabelText(/^Password$/i)).toHaveAttribute(
-      'aria-invalid',
-      'true'
+    expect(document.getElementById('login-password-error')).toHaveTextContent(
+      /password is required/i
     );
+    expect(identifierInput).toHaveAttribute('aria-invalid', 'true');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+    expect(document.activeElement).toBe(identifierInput);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(screen.queryByTestId('authenticated-user')).not.toBeInTheDocument();
   });
 
-  it('shows invalid email error, removes errors on input correction, and handles missing password', () => {
+  it('validates invalid email format, clears errors when corrected, and blocks missing password', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
     render(
       <AuthProvider>
         <TestAuthShell />
       </AuthProvider>
     );
+
+    const identifierInput = screen.getByLabelText(/email address or mobile number/i);
+    const passwordInput = screen.getByLabelText(/^Password$/i);
+
+    // Invalid email + missing password
+    fireEvent.change(identifierInput, { target: { value: 'invalid@' } });
+    fireEvent.click(getLoginSubmitButton());
+
+    expect(document.getElementById('login-identifier-error')).toHaveTextContent(
+      /please enter a valid email address/i
+    );
+    expect(document.getElementById('login-password-error')).toHaveTextContent(
+      /password is required/i
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Correct email clears email error immediately
+    fireEvent.change(identifierInput, { target: { value: 'buyer@fleet.in' } });
+    expect(document.getElementById('login-identifier-error')).not.toBeInTheDocument();
+
+    // Still missing password blocks API submission and focuses password input
+    fireEvent.click(getLoginSubmitButton());
+    expect(document.getElementById('login-password-error')).toHaveTextContent(
+      /password is required/i
+    );
+    expect(document.activeElement).toBe(passwordInput);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Typing password clears password error immediately
+    fireEvent.change(passwordInput, { target: { value: 'Password1' } });
+    expect(document.getElementById('login-password-error')).not.toBeInTheDocument();
+  });
+
+  it('validates LoginPage email format and empty password before API call and clears errors on correction', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    render(
+      <AuthProvider>
+        <LoginPage />
+      </AuthProvider>
+    );
+
+    fireEvent.click(getSubmitBtnHelper());
 
     const emailInput = screen.getByLabelText(/^Email Address$/i);
     const passwordInput = screen.getByLabelText(/^Password$/i);
 
-    // Invalid email + missing password
-    fireEvent.change(emailInput, { target: { value: 'invalid-email' } });
-    fireEvent.click(getLoginSubmitButton());
+    expect(document.getElementById('login-email-error')).toHaveTextContent(
+      /please enter your email address/i
+    );
+    expect(document.getElementById('login-password-error')).toHaveTextContent(
+      /please enter your password/i
+    );
+    expect(document.activeElement).toBe(emailInput);
+    expect(fetchSpy).not.toHaveBeenCalled();
 
-    expect(
-      screen.getByText(/please enter a valid email address \(e\.g\. name@fleet\.in\)\./i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/please enter your password\./i)).toBeInTheDocument();
-    expect(screen.queryByTestId('authenticated-user')).not.toBeInTheDocument();
+    fireEvent.change(emailInput, { target: { value: 'bad-email' } });
+    expect(document.getElementById('login-email-error')).not.toBeInTheDocument();
 
-    // Correct email removes email error immediately
-    fireEvent.change(emailInput, { target: { value: 'buyer@example.com' } });
-    expect(
-      screen.queryByText(/please enter a valid email address/i)
-    ).not.toBeInTheDocument();
+    fireEvent.change(passwordInput, { target: { value: 'Pass@123' } });
+    expect(document.getElementById('login-password-error')).not.toBeInTheDocument();
 
-    // Still missing password prevents submission
-    fireEvent.click(getLoginSubmitButton());
-    expect(screen.getByText(/please enter your password\./i)).toBeInTheDocument();
-    expect(screen.queryByTestId('authenticated-user')).not.toBeInTheDocument();
-
-    // Typing password clears password error immediately
-    fireEvent.change(passwordInput, { target: { value: 'demo_pass' } });
-    expect(
-      screen.queryByText(/please enter your password\./i)
-    ).not.toBeInTheDocument();
+    fireEvent.click(getSubmitBtnHelper());
+    expect(document.getElementById('login-email-error')).toHaveTextContent(
+      /please enter a valid email address/i
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('preserves password visibility toggle functionality without submitting', () => {
+  it('preserves password visibility toggle, Remember Me, Forgot Password, and Register navigation after validation errors', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
     render(
       <AuthProvider>
         <TestAuthShell />
       </AuthProvider>
     );
+
+    fireEvent.click(getLoginSubmitButton());
+    expect(document.getElementById('login-identifier-error')).toBeInTheDocument();
 
     const passwordInput = screen.getByLabelText(/^Password$/i);
     const toggleBtn = screen.getByRole('button', {
-      name: /toggle password visibility/i,
+      name: /show login password/i,
     });
 
     expect(passwordInput).toHaveAttribute('type', 'password');
     expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
-
     fireEvent.click(toggleBtn);
     expect(passwordInput).toHaveAttribute('type', 'text');
     expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByTestId('authenticated-user')).not.toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
 
-    fireEvent.click(toggleBtn);
-    expect(passwordInput).toHaveAttribute('type', 'password');
-    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByLabelText(/remember me/i));
+    expect(screen.getByLabelText(/remember me/i)).toBeChecked();
+
+    fireEvent.click(screen.getByRole('link', { name: /forgot password\?/i }));
+    expect(screen.getByRole('status')).toHaveTextContent(/lorrysetu mediator desk/i);
+
+    fireEvent.click(screen.getByRole('link', { name: /register now/i }));
+    expect(screen.getByRole('tab', { name: /create account/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(
+      screen.getByRole('button', { name: /^create account$/i })
+    ).toBeInTheDocument();
   });
 
-  it('disables Login button during submission and authenticates valid input', () => {
-    vi.useFakeTimers();
+  it('prevents duplicate submissions, shows loading state, handles API failure, and authenticates valid login', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({
+        ok: false,
+        error: 'Invalid email/mobile number or password.',
+      }),
+    });
 
     render(
       <AuthProvider>
@@ -132,41 +200,69 @@ describe('AuthPage Login Form Validation', () => {
       </AuthProvider>
     );
 
-    fireEvent.change(screen.getByLabelText(/^Email Address$/i), {
-      target: { value: 'buyer@example.com' },
+    fireEvent.change(screen.getByLabelText(/email address or mobile number/i), {
+      target: { value: 'buyer@fleet.in' },
     });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: 'WrongPass@1' },
+    });
+
+    fireEvent.click(getLoginSubmitButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /invalid email\/mobile number or password/i
+    );
+    expect(getLoginSubmitButton()).not.toBeDisabled();
+
+    // Valid login with slow API verifies loading state and duplicate submit lock
+    let resolveLogin;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    fetchSpy.mockClear();
+    fetchSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLogin = resolve;
+        })
+    );
+
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
       target: { value: 'demo_pass' },
     });
 
     fireEvent.click(getLoginSubmitButton());
+    fireEvent.click(getLoginSubmitButton());
 
-    const loadingBtn = screen.getByRole('button', { name: /signing in\.\.\./i });
+    const loadingBtn = getLoginSubmitButton();
     expect(loadingBtn).toBeDisabled();
     expect(loadingBtn).toHaveAttribute('aria-busy', 'true');
+    expect(loadingBtn).toHaveTextContent(/signing in\.\.\./i);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-    act(() => {
-      vi.advanceTimersByTime(160);
+    resolveLogin({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        token: 'jwt-valid-token',
+        user: {
+          id: 'USR-CUST-1',
+          fullName: 'Buyer Demo',
+          email: 'buyer@fleet.in',
+          role: 'customer',
+          dashboardRole: 'buyer',
+        },
+      }),
     });
 
-    expect(screen.getByTestId('authenticated-user')).toHaveTextContent(
-      'buyer@example.com:buyer'
-    );
-  });
-
-  it('keeps signup tab working after validation errors on login form', () => {
-    render(
-      <AuthProvider>
-        <TestAuthShell />
-      </AuthProvider>
-    );
-
-    fireEvent.click(getLoginSubmitButton());
-    expect(screen.getByText(/please enter your email address\./i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
-    expect(
-      screen.getByRole('button', { name: /create account & sign in/i })
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('authenticated-user')).toHaveTextContent(
+        'buyer@fleet.in:customer'
+      );
+    });
+    expect(localStorage.getItem(AUTH_TOKEN_KEY)).toBe('jwt-valid-token');
   });
 });
+
+function getSubmitBtnHelper() {
+  return getLoginSubmitButton();
+}
