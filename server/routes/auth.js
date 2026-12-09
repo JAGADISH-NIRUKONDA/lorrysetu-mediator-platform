@@ -1,37 +1,34 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import {
+  USER_STATUS,
   classifyDatabaseError,
   createUser,
   findUserByEmail,
-  findUserById,
   findUserByIdentifier,
   findUserByMobile,
   toSafeUser,
-  USER_STATUS,
 } from '../db.js';
 import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../../src/utils/authValidation.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import {
+  JwtConfigError,
+  JwtSigningError,
+  generateAuthToken,
+  resolveJwtConfig,
+} from '../utils/jwt.js';
 
 const BCRYPT_ROUNDS = 10;
 
-function signAuthToken(user, jwtSecret) {
-  return jwt.sign(
-    {
-      sub: user.id,
-      role: user.role,
-      dashboardRole: user.dashboard_role,
-    },
-    jwtSecret,
-    { expiresIn: '24h' }
-  );
-}
-
-export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
+export function createAuthRouter({
+  db,
+  jwtSecret,
+  jwtExpiresIn,
+  rateLimiter = null,
+}) {
   const router = express.Router();
   const limit = rateLimiter || ((_req, _res, next) => next());
 
@@ -76,6 +73,15 @@ export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
         });
       }
 
+      const jwtConfig = resolveJwtConfig({ jwtSecret, jwtExpiresIn });
+      if (!jwtConfig.secret || !jwtConfig.expiresInValid) {
+        return res.status(503).json({
+          ok: false,
+          error:
+            'Authentication service is temporarily unavailable due to server configuration.',
+        });
+      }
+
       const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
       const created = createUser(db, {
         fullName,
@@ -86,7 +92,7 @@ export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
         status: USER_STATUS.ACTIVE,
       });
 
-      const token = signAuthToken(created, jwtSecret);
+      const token = generateAuthToken(created, { jwtSecret, jwtExpiresIn });
       return res.status(201).json({
         ok: true,
         message: 'Registration successful! Welcome to LorrySetu.',
@@ -94,11 +100,18 @@ export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
         user: toSafeUser(created),
       });
     } catch (err) {
-      const classified = classifyDatabaseError(err);
-      return res.status(classified.status).json({
+      if (err instanceof JwtConfigError || err instanceof JwtSigningError) {
+        return res.status(503).json({
+          ok: false,
+          error:
+            'Authentication service is temporarily unavailable due to server configuration.',
+        });
+      }
+      const mapped = classifyDatabaseError(err);
+      return res.status(mapped.status).json({
         ok: false,
-        error: classified.error,
-        fieldErrors: classified.fieldErrors,
+        error: mapped.error,
+        fieldErrors: mapped.fieldErrors,
       });
     }
   });
@@ -115,7 +128,8 @@ export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
         });
       }
 
-      const { identifier, password } = req.body;
+      const identifier = req.body.identifier ?? req.body.email;
+      const password = req.body.password;
       const user = findUserByIdentifier(db, identifier);
 
       if (!user) {
@@ -125,10 +139,10 @@ export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
         });
       }
 
-      if (user.status && user.status !== USER_STATUS.ACTIVE) {
+      if ((user.status || USER_STATUS.ACTIVE) !== USER_STATUS.ACTIVE) {
         return res.status(403).json({
           ok: false,
-          error: 'This account is currently inactive. Please contact support.',
+          error: 'This account is currently suspended. Please contact support.',
         });
       }
 
@@ -140,7 +154,8 @@ export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
         });
       }
 
-      const token = signAuthToken(user, jwtSecret);
+      // Sign JWT strictly from database user record (never trust client-submitted role/userId)
+      const token = generateAuthToken(user, { jwtSecret, jwtExpiresIn });
       return res.status(200).json({
         ok: true,
         message: 'Signed in successfully.',
@@ -148,34 +163,32 @@ export function createAuthRouter({ db, jwtSecret, rateLimiter = null }) {
         user: toSafeUser(user),
       });
     } catch (err) {
-      const classified = classifyDatabaseError(err);
-      return res.status(classified.status).json({
+      if (err instanceof JwtConfigError || err instanceof JwtSigningError) {
+        return res.status(503).json({
+          ok: false,
+          error:
+            'Authentication service is temporarily unavailable due to server configuration.',
+        });
+      }
+      const mapped = classifyDatabaseError(err);
+      return res.status(mapped.status).json({
         ok: false,
-        error: classified.error,
+        error: mapped.error,
       });
     }
   });
 
-  router.get('/me', requireAuth(jwtSecret), (req, res) => {
-    try {
-      const user = findUserById(db, req.auth?.sub);
-      if (!user) {
-        return res.status(401).json({
-          ok: false,
-          error: 'User account not found.',
-        });
-      }
-      return res.status(200).json({
-        ok: true,
-        user: toSafeUser(user),
-      });
-    } catch (err) {
-      const classified = classifyDatabaseError(err);
-      return res.status(classified.status).json({
+  router.get('/me', requireAuth({ jwtSecret, db }), (req, res) => {
+    if (!req.user) {
+      return res.status(401).json({
         ok: false,
-        error: classified.error,
+        error: 'User account is unauthorized or inactive.',
       });
     }
+    return res.status(200).json({
+      ok: true,
+      user: req.user,
+    });
   });
 
   return router;

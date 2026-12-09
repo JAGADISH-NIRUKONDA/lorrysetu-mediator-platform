@@ -28,7 +28,7 @@ export function toSafeUser(row) {
     dashboardRole: row.dashboard_role || getDashboardRole(row.role),
     status: row.status || USER_STATUS.ACTIVE,
     createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    updatedAt: row.updated_at || row.created_at,
   };
 }
 
@@ -38,7 +38,6 @@ export function toSafeUser(row) {
  */
 export function classifyDatabaseError(err) {
   const msg = String(err?.message || '');
-
   if (msg.includes('UNIQUE constraint failed')) {
     if (msg.includes('users.email')) {
       return {
@@ -64,7 +63,6 @@ export function classifyDatabaseError(err) {
       fieldErrors: {},
     };
   }
-
   if (msg.includes('NOT NULL constraint failed') || msg.includes('CHECK constraint failed')) {
     return {
       status: 400,
@@ -113,11 +111,8 @@ export function createDatabase(dbPath = 'server/data/lorrysetu.db') {
 
   // Idempotent migration for pre-existing DB files missing the status column
   const columns = db.prepare('PRAGMA table_info(users)').all();
-  const hasStatus = columns.some((col) => col.name === 'status');
-  if (!hasStatus) {
-    db.exec(
-      "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active';"
-    );
+  if (!columns.some((col) => col.name === 'status')) {
+    db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active';");
   }
 
   return db;
@@ -181,12 +176,12 @@ export function createUser(
   const cleanEmail = normalizeEmail(email);
   const { normalized: cleanMobile } = normalizeMobile(mobile);
   const cleanUsername = username ? String(username).trim().toLowerCase() : null;
-  const cleanStatus = status || USER_STATUS.ACTIVE;
+  const cleanStatus =
+    status === USER_STATUS.SUSPENDED ? USER_STATUS.SUSPENDED : USER_STATUS.ACTIVE;
 
   db.prepare(
-    `INSERT INTO users (
-       id, full_name, username, email, mobile, password_hash, role, dashboard_role, status
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO users (id, full_name, username, email, mobile, password_hash, role, dashboard_role, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     userId,
     String(fullName).trim(),

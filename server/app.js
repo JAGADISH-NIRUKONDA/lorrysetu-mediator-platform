@@ -1,11 +1,11 @@
-import crypto from 'node:crypto';
 import express from 'express';
 import { createAuthRateLimiter, securityHeaders } from './middleware/authMiddleware.js';
 import { createAuthRouter } from './routes/auth.js';
 
 export function createApp({
   db,
-  jwtSecret = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex'),
+  jwtSecret,
+  jwtExpiresIn,
   enableRateLimit = true,
 } = {}) {
   const app = express();
@@ -15,7 +15,10 @@ export function createApp({
   app.use(express.json({ limit: '16kb' }));
 
   const rateLimiter = enableRateLimit ? createAuthRateLimiter() : null;
-  app.use('/api/auth', createAuthRouter({ db, jwtSecret, rateLimiter }));
+  app.use(
+    '/api/auth',
+    createAuthRouter({ db, jwtSecret, jwtExpiresIn, rateLimiter })
+  );
 
   app.use((err, _req, res, _next) => {
     if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
@@ -32,4 +35,3 @@ export function createApp({
 
   return app;
 }
-

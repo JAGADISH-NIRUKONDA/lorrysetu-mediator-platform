@@ -363,4 +363,70 @@ describe('User Registration Database Storage & Persistence', () => {
     expect(errRes.body.ok).toBe(false);
     expect(errRes.body.error).toMatch(/database service unavailable/i);
   });
+
+  it('rejects missing required fields, invalid email, invalid mobile, and invalid password without writing to database', async () => {
+    const db = createDatabase(':memory:');
+    openDbs.push(db);
+    const app = createApp({
+      db,
+      jwtSecret: 'test-db-secret-key-987654321',
+      enableRateLimit: false,
+    });
+
+    const cases = [
+      {
+        payload: {},
+        expectedFields: ['fullName', 'email', 'mobile', 'password', 'confirmPassword', 'role'],
+      },
+      {
+        payload: {
+          fullName: 'Ravi Kumar',
+          email: 'invalid-email',
+          mobile: '9848012345',
+          password: 'Password1',
+          confirmPassword: 'Password1',
+          role: 'customer',
+        },
+        expectedFields: ['email'],
+      },
+      {
+        payload: {
+          fullName: 'Ravi Kumar',
+          email: 'ravi@fleet.in',
+          mobile: '12345',
+          password: 'Password1',
+          confirmPassword: 'Password1',
+          role: 'customer',
+        },
+        expectedFields: ['mobile'],
+      },
+      {
+        payload: {
+          fullName: 'Ravi Kumar',
+          email: 'ravi@fleet.in',
+          mobile: '9848012345',
+          password: 'short',
+          confirmPassword: 'short',
+          role: 'customer',
+        },
+        expectedFields: ['password'],
+      },
+    ];
+
+    for (const { payload, expectedFields } of cases) {
+      const res = await invokeApp(app, {
+        method: 'POST',
+        url: '/api/auth/register',
+        body: payload,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.ok).toBe(false);
+      for (const field of expectedFields) {
+        expect(res.body.fieldErrors[field]).toBeDefined();
+      }
+    }
+
+    const rowCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count;
+    expect(rowCount).toBe(0);
+  });
 });

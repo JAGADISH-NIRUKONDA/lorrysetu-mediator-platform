@@ -67,13 +67,21 @@ export function getDashboardRole(roleInput) {
   return 'buyer';
 }
 
+export function getRoleDisplayLabel(roleInput) {
+  const raw = String(roleInput || '').trim().toLowerCase();
+  if (raw === 'buyer') return 'Buyer';
+  if (raw === 'seller') return 'Seller';
+  const normalized = normalizeRole(raw);
+  const found = REGISTRATION_ROLES.find((r) => r.id === normalized);
+  return found ? found.label : 'Customer';
+}
+
 export function validateRegistrationInput(input = {}) {
   const fullName = String(input.fullName || '').trim();
   const email = normalizeEmail(input.email);
   const mobileResult = normalizeMobile(input.mobile);
   const password = String(input.password || '');
-  const hasConfirm = input.confirmPassword !== undefined;
-  const confirmPassword = hasConfirm ? String(input.confirmPassword || '') : password;
+  const confirmPassword = String(input.confirmPassword || '');
   const roleKey = String(input.role || '').trim().toLowerCase();
   const normalizedRole = ROLE_ALIASES[roleKey] || roleKey;
 
@@ -97,12 +105,10 @@ export function validateRegistrationInput(input = {}) {
     errors.password = 'Password must include at least one letter and one number.';
   }
 
-  if (hasConfirm) {
-    if (!confirmPassword) {
-      errors.confirmPassword = 'Please confirm your password.';
-    } else if (password !== confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match.';
-    }
+  if (!confirmPassword) {
+    errors.confirmPassword = 'Please confirm your password.';
+  } else if (password !== confirmPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
   }
 
   if (!ALLOWED_REG_ROLE_IDS.has(normalizedRole)) {
@@ -123,7 +129,7 @@ export function validateRegistrationInput(input = {}) {
 }
 
 export function validateLoginInput(input = {}) {
-  const rawIdentifier = String(input.identifier || '').trim();
+  const rawIdentifier = String(input.identifier ?? input.email ?? '').trim();
   const password = String(input.password || '');
   const errors = {};
 
@@ -151,7 +157,7 @@ export function validateLoginInput(input = {}) {
     errors.identifier = 'Enter a valid email address or mobile number.';
   }
 
-  if (!password) {
+  if (!password || !password.trim()) {
     errors.password = 'Password is required.';
   }
 
