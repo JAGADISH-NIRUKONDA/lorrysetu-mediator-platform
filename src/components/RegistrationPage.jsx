@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   User,
   Mail,
@@ -13,17 +13,22 @@ import {
   Truck,
   ShieldCheck,
   ArrowRight,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { t } from '../i18n/translations';
+import {
+  REGISTRATION_ROLES,
+  validateRegistrationInput,
+} from '../utils/authValidation';
 
-const ROLE_OPTIONS = [
-  { value: 'buyer', labelKey: 'roleBuyer' },
-  { value: 'seller', labelKey: 'roleSeller' },
-  { value: 'mediator', labelKey: 'roleMediator' },
-  { value: 'driver', labelKey: 'roleDriver' },
-  { value: 'transport_company', labelKey: 'roleTransportCompany' },
-];
+const ROLE_LABEL_KEYS = {
+  customer: 'roleCustomer',
+  mediator: 'roleMediator',
+  truck_owner: 'roleTruckOwner',
+  driver: 'roleDriver',
+  transport_company: 'roleTransportCompany',
+};
 
 export default function RegistrationPage({
   lang = 'en',
@@ -36,15 +41,17 @@ export default function RegistrationPage({
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
-  const [role, setRole] = useState('buyer');
+  const [role, setRole] = useState('customer');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const submitLockRef = useRef(false);
 
   const clearFieldError = (field) => {
     setFieldErrors((prev) => {
@@ -55,48 +62,12 @@ export default function RegistrationPage({
     });
   };
 
-  const validateForm = () => {
-    const errors = {};
-    const cleanName = fullName.trim();
-    const cleanEmail = email.trim().toLowerCase();
-    const mobileDigits = mobile.replace(/\D/g, '').slice(-10);
-
-    if (cleanName.length < 2) {
-      errors.fullName = 'Please enter your full name (at least 2 characters).';
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
-      errors.email = 'Please enter a valid email address.';
-    }
-
-    if (!/^[6-9]\d{9}$/.test(mobileDigits)) {
-      errors.mobile = 'Please enter a valid 10-digit Indian mobile number.';
-    }
-
-    if (password.length < 6) {
-      errors.password = 'Password must be at least 6 characters long.';
-    }
-
-    if (confirmPassword !== password) {
-      errors.confirmPassword = t(lang, 'authPasswordMismatch');
-    }
-
-    return errors;
-  };
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) return;
+
     setErrorMsg('');
-
-    const errors = validateForm();
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      setErrorMsg(Object.values(errors)[0]);
-      return;
-    }
-
-    setFieldErrors({});
-    const res = signup({
+    const validation = validateRegistrationInput({
       fullName,
       email,
       mobile,
@@ -105,13 +76,37 @@ export default function RegistrationPage({
       role,
     });
 
-    if (!res.ok) {
-      setErrorMsg(t(lang, res.errorKey || 'authDuplicateUser'));
+    if (!validation.valid) {
+      setFieldErrors(validation.errors);
+      setErrorMsg(Object.values(validation.errors)[0] || '');
       return;
     }
 
-    if (onRegisterSuccess) {
-      onRegisterSuccess(res.user);
+    setFieldErrors({});
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const res = await signup({
+        fullName: validation.normalized.fullName,
+        email: validation.normalized.email,
+        mobile: validation.normalized.mobile,
+        password,
+        confirmPassword,
+        role: validation.normalized.role,
+      });
+
+      if (!res.ok) {
+        setFieldErrors(res.fieldErrors || {});
+        setErrorMsg(res.error || t(lang, 'authDuplicateUser'));
+        return;
+      }
+
+      if (onRegisterSuccess) {
+        onRegisterSuccess(res.user);
+      }
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -151,6 +146,7 @@ export default function RegistrationPage({
               id="reg-fullname"
               type="text"
               autoComplete="name"
+              disabled={isSubmitting}
               required
               value={fullName}
               onChange={(e) => {
@@ -187,6 +183,7 @@ export default function RegistrationPage({
                 id="reg-email"
                 type="email"
                 autoComplete="email"
+                disabled={isSubmitting}
                 required
                 value={email}
                 onChange={(e) => {
@@ -221,6 +218,7 @@ export default function RegistrationPage({
                 id="reg-mobile"
                 type="tel"
                 autoComplete="tel"
+                disabled={isSubmitting}
                 required
                 value={mobile}
                 onChange={(e) => {
@@ -256,17 +254,26 @@ export default function RegistrationPage({
             <select
               id="reg-role"
               value={role}
-              onChange={(e) => setRole(e.target.value)}
+              disabled={isSubmitting}
+              onChange={(e) => {
+                setRole(e.target.value);
+                clearFieldError('role');
+              }}
               className="w-full appearance-none pl-10 pr-10 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B] bg-white cursor-pointer transition-colors"
             >
-              {ROLE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {t(lang, opt.labelKey)}
+              {REGISTRATION_ROLES.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {t(lang, ROLE_LABEL_KEYS[opt.id] || 'roleCustomer')}
                 </option>
               ))}
             </select>
             <ChevronDown className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
+          {fieldErrors.role && (
+            <p className="mt-1 text-xs font-bold text-red-600">
+              {fieldErrors.role}
+            </p>
+          )}
         </div>
 
         {/* Password & Confirm Password */}
@@ -284,14 +291,15 @@ export default function RegistrationPage({
                 id="reg-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                disabled={isSubmitting}
                 required
-                minLength={6}
+                minLength={8}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   clearFieldError('password');
                 }}
-                placeholder="Min 6 characters"
+                placeholder="Min 8 chars, letters & number"
                 className={`w-full pl-10 pr-11 py-2.5 rounded-xl border-2 focus:outline-none text-sm font-bold text-[#1E293B] bg-white transition-colors ${
                   fieldErrors.password
                     ? 'border-red-400 focus:border-red-500'
@@ -303,6 +311,7 @@ export default function RegistrationPage({
                 onClick={() => setShowPassword((v) => !v)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#1E293B] transition-colors cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
               >
                 {showPassword ? (
                   <EyeOff className="w-4 h-4" />
@@ -331,8 +340,9 @@ export default function RegistrationPage({
                 id="reg-confirm-password"
                 type={showConfirmPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                disabled={isSubmitting}
                 required
-                minLength={6}
+                minLength={8}
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);
@@ -354,6 +364,7 @@ export default function RegistrationPage({
                     ? 'Hide confirm password'
                     : 'Show confirm password'
                 }
+                aria-pressed={showConfirmPassword}
               >
                 {showConfirmPassword ? (
                   <EyeOff className="w-4 h-4" />
@@ -373,10 +384,18 @@ export default function RegistrationPage({
         {/* Register CTA */}
         <button
           type="submit"
-          className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] active:scale-[0.99] text-white font-extrabold text-sm shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-2"
+          disabled={isSubmitting}
+          aria-busy={isSubmitting}
+          className="w-full py-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-65 disabled:cursor-not-allowed active:scale-[0.99] text-white font-extrabold text-sm shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-2"
         >
-          <UserPlus className="w-4 h-4" />
-          <span>{t(lang, 'btnRegister')}</span>
+          {isSubmitting ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <UserPlus className="w-4 h-4" />
+          )}
+          <span>
+            {isSubmitting ? t(lang, 'btnCreatingAccount') : t(lang, 'btnRegister')}
+          </span>
         </button>
       </form>
 
