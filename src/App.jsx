@@ -17,6 +17,12 @@ import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
 import ChangePasswordPage from './components/ChangePasswordPage';
 import LogoutConfirmationDialog from './components/LogoutConfirmationDialog';
+import SessionExpiryWarningDialog from './components/SessionExpiryWarningDialog';
+import { t } from './i18n/translations';
+import {
+  getJwtExpirationMs,
+  getSessionWarningLeadMs,
+} from './utils/jwtSession';
 import { useAuth } from './context/AuthContext';
 import { getDashboardRole } from './utils/authValidation';
 import {
@@ -51,7 +57,15 @@ function pickTruckImage(brand, bodyType) {
 }
 
 export default function App() {
-  const { currentUser, authToken, authChecking, isAuthenticated, logout } = useAuth();
+  const {
+    currentUser,
+    authToken,
+    authChecking,
+    isAuthenticated,
+    logout,
+    expireSession,
+    reverifySession,
+  } = useAuth();
   const [lang, setLang] = useState('en');
   const [currentPath, setCurrentPath] = useState(() =>
     typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/'
@@ -78,6 +92,13 @@ export default function App() {
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const logoutInFlightRef = useRef(false);
+  const [sessionWarningOpen, setSessionWarningOpen] = useState(false);
+  const [sessionRemainingMs, setSessionRemainingMs] = useState(null);
+  const [sessionCheckBusy, setSessionCheckBusy] = useState(false);
+  const [sessionWarningError, setSessionWarningError] = useState('');
+  const warnedOrDismissedTokenRef = useRef(null);
+  const expiredTokenHandledRef = useRef(null);
+  const sessionCheckInFlightRef = useRef(false);
 
   const navigateTo = useCallback((nextPath, { replace = false, search = '' } = {}) => {
     const clean = normalizePathname(nextPath);
@@ -202,6 +223,7 @@ export default function App() {
       await Promise.resolve(logout());
       setPendingRedirect(null);
       setLogoutConfirmOpen(false);
+      setSessionWarningOpen(false);
       navigateTo('/login', { replace: true });
     } finally {
       logoutInFlightRef.current = false;
@@ -213,6 +235,171 @@ export default function App() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 4000);
   };
+
+  const handleDismissSessionWarning = useCallback(() => {
+    if (sessionCheckInFlightRef.current) return;
+    warnedOrDismissedTokenRef.current = authToken || null;
+    setSessionWarningOpen(false);
+    setSessionWarningError('');
+  }, [authToken]);
+
+  const handleContinueSession = useCallback(async () => {
+    if (sessionCheckInFlightRef.current) return;
+    sessionCheckInFlightRef.current = true;
+    setSessionCheckBusy(true);
+    setSessionWarningError('');
+    try {
+      const res = await reverifySession();
+      if (res?.expired) {
+        setSessionWarningOpen(false);
+        return;
+      }
+      if (res?.ok) {
+        warnedOrDismissedTokenRef.current = authToken || null;
+        setSessionWarningOpen(false);
+        showToast(t(lang, 'sessionContinueVerifiedToast'));
+        return;
+      }
+      setSessionWarningError(
+        res?.error || 'Unable to verify your active session right now.'
+      );
+    } finally {
+      sessionCheckInFlightRef.current = false;
+      setSessionCheckBusy(false);
+    }
+  }, [authToken, lang, reverifySession]);
+
+  const handleSignInAgainFromWarning = useCallback(() => {
+    if (sessionCheckInFlightRef.current) return;
+    setSessionWarningOpen(false);
+    setLogoutConfirmOpen(false);
+    expireSession('Please sign in again to start a fresh session.');
+    navigateTo('/login', { replace: true });
+  }, [expireSession, navigateTo]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !authToken) {
+      warnedOrDismissedTokenRef.current = null;
+      expiredTokenHandledRef.current = null;
+      sessionCheckInFlightRef.current = false;
+      setSessionWarningOpen(false);
+      setSessionRemainingMs(null);
+      setSessionCheckBusy(false);
+      setSessionWarningError('');
+      return undefined;
+    }
+
+    const expMs = getJwtExpirationMs(authToken);
+    if (expMs === null) {
+      setSessionWarningOpen(false);
+      setSessionRemainingMs(null);
+      return undefined;
+    }
+
+    const MAX_TIMER_MS = 2147483647;
+    const leadMs = getSessionWarningLeadMs(authToken);
+    let warningTimerId = null;
+    let expiryTimerId = null;
+    let countdownIntervalId = null;
+
+    const clearTimers = () => {
+      if (warningTimerId !== null) {
+        clearTimeout(warningTimerId);
+        warningTimerId = null;
+      }
+      if (expiryTimerId !== null) {
+        clearTimeout(expiryTimerId);
+        expiryTimerId = null;
+      }
+      if (countdownIntervalId !== null) {
+        clearInterval(countdownIntervalId);
+        countdownIntervalId = null;
+      }
+    };
+
+    const triggerExpiry = () => {
+      if (expiredTokenHandledRef.current === authToken) return;
+      expiredTokenHandledRef.current = authToken;
+      clearTimers();
+      setSessionWarningOpen(false);
+      setLogoutConfirmOpen(false);
+      setSessionRemainingMs(0);
+      expireSession('Your session has expired. Please sign in again.');
+    };
+
+    const startCountdownIfNeeded = () => {
+      if (countdownIntervalId !== null) return;
+      countdownIntervalId = setInterval(() => {
+        const left = expMs - Date.now();
+        if (left <= 0) {
+          triggerExpiry();
+          return;
+        }
+        setSessionRemainingMs(left);
+      }, 1000);
+    };
+
+    const evaluateSession = () => {
+      const remaining = expMs - Date.now();
+      if (remaining <= 0) {
+        triggerExpiry();
+        return;
+      }
+
+      setSessionRemainingMs(remaining);
+
+      if (remaining <= leadMs) {
+        if (warnedOrDismissedTokenRef.current !== authToken) {
+          warnedOrDismissedTokenRef.current = authToken;
+          setSessionWarningError('');
+          setSessionWarningOpen(true);
+        }
+        startCountdownIfNeeded();
+      } else if (warningTimerId === null) {
+        const untilWarn = remaining - leadMs;
+        warningTimerId = setTimeout(() => {
+          warningTimerId = null;
+          evaluateSession();
+        }, Math.min(untilWarn, MAX_TIMER_MS));
+      }
+
+      if (expiryTimerId === null) {
+        expiryTimerId = setTimeout(() => {
+          expiryTimerId = null;
+          evaluateSession();
+        }, Math.min(remaining, MAX_TIMER_MS));
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      evaluateSession();
+    };
+
+    evaluateSession();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
+
+    return () => {
+      clearTimers();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
+    };
+  }, [isAuthenticated, authToken, expireSession]);
 
   const handleSubmitOffer = ({ truck, buyerName, buyerPhone, offerPriceLakhs }) => {
     const newNeg = {
@@ -706,6 +893,17 @@ export default function App() {
         isSubmitting={isLoggingOut}
         onCancel={handleCancelLogout}
         onConfirm={handleConfirmLogout}
+      />
+      <SessionExpiryWarningDialog
+        isOpen={sessionWarningOpen}
+        remainingMs={sessionRemainingMs ?? 0}
+        lang={lang}
+        isChecking={sessionCheckBusy}
+        errorMessage={sessionWarningError}
+        onContinue={handleContinueSession}
+        onSignInAgain={handleSignInAgainFromWarning}
+        onLogout={handleConfirmLogout}
+        onDismiss={handleDismissSessionWarning}
       />
     </ProtectedRoute>
   );
