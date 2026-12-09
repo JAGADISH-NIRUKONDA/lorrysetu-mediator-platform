@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Package,
   Handshake,
+  ArrowUpDown,
 } from 'lucide-react';
 import { FREIGHT_TRUCK_TYPES } from '../utils/fareCalculator';
 import { formatINR } from '../utils/finance';
@@ -53,6 +54,8 @@ export default function SearchFilterBar({
   filters,
   onFilterChange,
   onResetFilters,
+  sortBy = 'default',
+  onSortChange,
   totalCount,
   filteredCount,
   itemLabel = 'listings',
@@ -62,7 +65,8 @@ export default function SearchFilterBar({
     filters.routeTo.trim() !== '' ||
     filters.truckType !== 'All' ||
     String(filters.minTonnage).trim() !== '' ||
-    filters.availableDate !== '';
+    filters.availableDate !== '' ||
+    sortBy !== 'default';
 
   return (
     <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
@@ -179,26 +183,49 @@ export default function SearchFilterBar({
         </div>
       </div>
 
-      {/* Results Count + Reset Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+      {/* Results Count + Sort By + Reset Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
         <p className="text-sm font-bold text-slate-600">
           Showing <span className="text-[#1E293B] font-extrabold">{filteredCount}</span>
           {typeof totalCount === 'number' ? ` of ${totalCount}` : ''} {itemLabel}
         </p>
 
-        <button
-          type="button"
-          onClick={onResetFilters}
-          disabled={!hasActiveFilters}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-            hasActiveFilters
-              ? 'text-[#F97316] bg-orange-50 hover:bg-orange-100 border-orange-200 cursor-pointer'
-              : 'text-slate-400 bg-slate-50 border-slate-200 cursor-not-allowed'
-          }`}
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Filters</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="filter-sort-by"
+              className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-500"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+              <span>Sort By</span>
+            </label>
+            <select
+              id="filter-sort-by"
+              value={sortBy}
+              onChange={(e) => onSortChange?.(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-xs font-bold text-[#1E293B] bg-white cursor-pointer"
+            >
+              <option value="default">Default</option>
+              <option value="fare-asc">Lowest Fare</option>
+              <option value="capacity-desc">Highest Tonnage</option>
+              <option value="date-asc">Earliest Date</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={onResetFilters}
+            disabled={!hasActiveFilters}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+              hasActiveFilters
+                ? 'text-[#F97316] bg-orange-50 hover:bg-orange-100 border-orange-200 cursor-pointer'
+                : 'text-slate-400 bg-slate-50 border-slate-200 cursor-not-allowed'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Filters</span>
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -214,7 +241,7 @@ export function SearchFilterPreview() {
   const [matchingLoad, setMatchingLoad] = useState(null);
 
   const activeDataset = datasetMode === 'lorries' ? lorries : loads;
-  const { filters, setFilter, resetFilters, filteredListings } =
+  const { filters, setFilter, resetFilters, sortBy, setSortBy, filteredListings } =
     useListingFilter(activeDataset);
 
   return (
@@ -261,6 +288,8 @@ export function SearchFilterPreview() {
         filters={filters}
         onFilterChange={setFilter}
         onResetFilters={resetFilters}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
         totalCount={activeDataset.length}
         filteredCount={filteredListings.length}
         itemLabel={datasetMode}
