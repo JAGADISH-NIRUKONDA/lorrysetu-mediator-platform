@@ -67,3 +67,148 @@ export function getDocumentComplianceStatus(daysRemaining) {
   if (days <= 30) return 'Expiring Soon';
   return 'Valid';
 }
+
+function toNonNegativeCount(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+/**
+ * Resolves Driver Overview KPI totals from real data first (trips array,
+ * backend currentUser stats, or explicit numeric props) before falling back
+ * to preview defaults when no live data is supplied.
+ */
+export function resolveDriverKpiMetrics({
+  trips,
+  fuelLogs,
+  currentUser,
+  totalTrips,
+  completedTrips,
+  pendingTrips,
+  activeTripsCount,
+  completedTripsCount,
+  totalEarningsINR,
+  netEarningsINR,
+  fallbackTrips = [],
+  fallbackFuelLogs = [],
+} = {}) {
+  const backendStats =
+    currentUser?.driverStats || currentUser?.stats || currentUser?.kpiSummary || null;
+
+  if (Array.isArray(trips)) {
+    const summary = calculateDriverSummary(
+      trips,
+      Array.isArray(fuelLogs) ? fuelLogs : []
+    );
+    const resolvedCompleted = toNonNegativeCount(
+      completedTrips ?? completedTripsCount,
+      summary.completedTrips
+    );
+    const resolvedPending = toNonNegativeCount(
+      pendingTrips ?? activeTripsCount,
+      summary.activeTrips
+    );
+    const resolvedTotal = toNonNegativeCount(totalTrips, summary.totalTrips);
+    const resolvedEarnings = toNonNegativeCount(
+      totalEarningsINR,
+      summary.grossEarningsINR
+    );
+
+    return {
+      totalTrips: resolvedTotal,
+      completedTrips: resolvedCompleted,
+      pendingTrips: resolvedPending,
+      totalEarningsINR: resolvedEarnings,
+      netEarningsINR: toNonNegativeCount(netEarningsINR, summary.netEarningsINR),
+      totalDistanceKm: summary.totalDistanceKm,
+      hasRealData: true,
+    };
+  }
+
+  if (backendStats && typeof backendStats === 'object') {
+    const resolvedCompleted = toNonNegativeCount(
+      completedTrips ?? completedTripsCount ?? backendStats.completedTrips,
+      0
+    );
+    const resolvedPending = toNonNegativeCount(
+      pendingTrips ??
+        activeTripsCount ??
+        backendStats.pendingTrips ??
+        backendStats.activeTrips,
+      0
+    );
+    const resolvedTotal = toNonNegativeCount(
+      totalTrips ?? backendStats.totalTrips,
+      resolvedCompleted + resolvedPending
+    );
+    const resolvedEarnings = toNonNegativeCount(
+      totalEarningsINR ??
+        backendStats.totalEarningsINR ??
+        backendStats.grossEarningsINR ??
+        backendStats.netEarningsINR,
+      0
+    );
+
+    return {
+      totalTrips: resolvedTotal,
+      completedTrips: resolvedCompleted,
+      pendingTrips: resolvedPending,
+      totalEarningsINR: resolvedEarnings,
+      netEarningsINR: toNonNegativeCount(
+        netEarningsINR ?? backendStats.netEarningsINR,
+        resolvedEarnings
+      ),
+      totalDistanceKm: toNonNegativeCount(backendStats.totalDistanceKm, 0),
+      hasRealData: true,
+    };
+  }
+
+  const hasExplicitProps =
+    totalTrips !== undefined ||
+    completedTrips !== undefined ||
+    pendingTrips !== undefined ||
+    activeTripsCount !== undefined ||
+    completedTripsCount !== undefined ||
+    totalEarningsINR !== undefined ||
+    netEarningsINR !== undefined;
+
+  if (hasExplicitProps) {
+    const resolvedCompleted = toNonNegativeCount(
+      completedTrips ?? completedTripsCount,
+      0
+    );
+    const resolvedPending = toNonNegativeCount(
+      pendingTrips ?? activeTripsCount,
+      0
+    );
+    const resolvedTotal = toNonNegativeCount(
+      totalTrips,
+      resolvedCompleted + resolvedPending
+    );
+    const resolvedEarnings = toNonNegativeCount(
+      totalEarningsINR ?? netEarningsINR,
+      0
+    );
+
+    return {
+      totalTrips: resolvedTotal,
+      completedTrips: resolvedCompleted,
+      pendingTrips: resolvedPending,
+      totalEarningsINR: resolvedEarnings,
+      netEarningsINR: toNonNegativeCount(netEarningsINR, resolvedEarnings),
+      totalDistanceKm: 0,
+      hasRealData: true,
+    };
+  }
+
+  const fallbackSummary = calculateDriverSummary(fallbackTrips, fallbackFuelLogs);
+  return {
+    totalTrips: fallbackSummary.totalTrips,
+    completedTrips: fallbackSummary.completedTrips,
+    pendingTrips: fallbackSummary.activeTrips,
+    totalEarningsINR: fallbackSummary.grossEarningsINR,
+    netEarningsINR: fallbackSummary.netEarningsINR,
+    totalDistanceKm: fallbackSummary.totalDistanceKm,
+    hasRealData: false,
+  };
+}

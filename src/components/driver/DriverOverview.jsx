@@ -2,13 +2,15 @@ import React from 'react';
 import {
   Navigation,
   Gauge,
-  Wallet,
   Award,
   MapPin,
   ArrowRight,
   Fuel,
   Clock,
 } from 'lucide-react';
+import DriverKpiCards from './DriverKpiCards';
+import { INITIAL_DRIVER_TRIPS, INITIAL_FUEL_LOGS } from '../../data/mockDriverData';
+import { resolveDriverKpiMetrics } from '../../utils/driverMetrics';
 import { formatINR, formatIndianNumber } from '../../utils/finance';
 
 const DEFAULT_ACTIVE_TRIP = {
@@ -26,49 +28,54 @@ const DEFAULT_ACTIVE_TRIP = {
 export default function DriverOverview({
   currentUser,
   dutyStatus = 'On Trip',
-  activeTripsCount = 2,
-  completedTripsCount = 1,
-  totalDistanceKm = 885,
-  netEarningsINR = 30190,
+  trips,
+  fuelLogs,
+  totalTrips,
+  completedTrips,
+  pendingTrips,
+  activeTripsCount,
+  completedTripsCount,
+  totalDistanceKm,
+  totalEarningsINR,
+  netEarningsINR,
   onTimeScore = '98%',
   activeTrip = DEFAULT_ACTIVE_TRIP,
   onNavigate,
 }) {
-  const progressPct =
-    activeTrip && activeTrip.distanceKm > 0
-      ? Math.min(100, Math.round((activeTrip.completedKm / activeTrip.distanceKm) * 100))
-      : 0;
+  const kpiMetrics = resolveDriverKpiMetrics({
+    trips,
+    fuelLogs,
+    currentUser,
+    totalTrips,
+    completedTrips,
+    pendingTrips,
+    activeTripsCount,
+    completedTripsCount,
+    totalEarningsINR,
+    netEarningsINR,
+    fallbackTrips: INITIAL_DRIVER_TRIPS,
+    fallbackFuelLogs: INITIAL_FUEL_LOGS,
+  });
 
-  const kpis = [
-    {
-      title: 'Active Trips',
-      value: String(activeTripsCount),
-      subtitle: `${completedTripsCount} completed this week`,
-      icon: Navigation,
-      accent: 'bg-orange-50 text-[#F97316]',
-    },
-    {
-      title: 'Km Driven',
-      value: `${formatIndianNumber(totalDistanceKm)} km`,
-      subtitle: 'Logged across assigned routes',
-      icon: Gauge,
-      accent: 'bg-sky-50 text-sky-600',
-    },
-    {
-      title: 'Net Earnings',
-      value: formatINR(netEarningsINR),
-      subtitle: 'After diesel & highway expenses',
-      icon: Wallet,
-      accent: 'bg-emerald-50 text-[#16A34A]',
-    },
-    {
-      title: 'On-Time Score',
-      value: onTimeScore,
-      subtitle: 'Mediator verified punctuality',
-      icon: Award,
-      accent: 'bg-amber-50 text-amber-600',
-    },
-  ];
+  const resolvedDistanceKm =
+    totalDistanceKm !== undefined
+      ? Number(totalDistanceKm) || 0
+      : kpiMetrics.totalDistanceKm;
+
+  const displayedActiveTrip =
+    Array.isArray(trips)
+      ? trips.find((t) => t.status !== 'Delivered') || trips[0] || null
+      : activeTrip;
+
+  const progressPct =
+    displayedActiveTrip && displayedActiveTrip.distanceKm > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (displayedActiveTrip.completedKm / displayedActiveTrip.distanceKm) * 100
+          )
+        )
+      : 0;
 
   return (
     <div className="space-y-6">
@@ -107,56 +114,83 @@ export default function DriverOverview({
         </div>
       </section>
 
-      {/* KPI Grid */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {kpis.map((item) => {
-          const Icon = item.icon;
-          return (
-            <div
-              key={item.title}
-              className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition-shadow"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    {item.title}
-                  </p>
-                  <p className="mt-2 text-2xl sm:text-3xl font-extrabold text-[#1E293B] tracking-tight">
-                    {item.value}
-                  </p>
-                </div>
-                <div
-                  className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${item.accent}`}
-                >
-                  <Icon className="w-5 h-5" />
-                </div>
-              </div>
-              <p className="mt-3 text-xs font-medium text-slate-500">{item.subtitle}</p>
+      {/* Primary Driver KPI Cards */}
+      <DriverKpiCards
+        totalTrips={kpiMetrics.totalTrips}
+        completedTrips={kpiMetrics.completedTrips}
+        pendingTrips={kpiMetrics.pendingTrips}
+        totalEarningsINR={kpiMetrics.totalEarningsINR}
+        hasRealData={kpiMetrics.hasRealData}
+      />
+
+      {/* Operational Distance & Performance Summary Strip */}
+      <section
+        aria-label="Driver operational summary"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+      >
+        <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <Gauge className="w-4 h-4" />
             </div>
-          );
-        })}
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Km Driven
+            </span>
+          </div>
+          <span className="text-sm sm:text-base font-extrabold text-[#1E293B] shrink-0">
+            {formatIndianNumber(resolvedDistanceKm)} km
+          </span>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#16A34A] flex items-center justify-center shrink-0">
+              <Fuel className="w-4 h-4" />
+            </div>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Net Earnings
+            </span>
+          </div>
+          <span className="text-sm sm:text-base font-extrabold text-[#1E293B] shrink-0">
+            Net {formatINR(kpiMetrics.netEarningsINR)}
+          </span>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Award className="w-4 h-4" />
+            </div>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              On-Time Score
+            </span>
+          </div>
+          <span className="text-sm sm:text-base font-extrabold text-[#1E293B] shrink-0">
+            {onTimeScore}
+          </span>
+        </div>
       </section>
 
       {/* Active Route & Next Checkpoint */}
-      {activeTrip && (
+      {displayedActiveTrip && (
         <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-orange-100 text-[#F97316]">
-                  {activeTrip.status}
+                  {displayedActiveTrip.status}
                 </span>
                 <span className="text-xs font-bold text-slate-500">
-                  {activeTrip.lrNumber}
+                  {displayedActiveTrip.lrNumber}
                 </span>
               </div>
               <h3 className="mt-1.5 text-lg font-extrabold text-[#1E293B] flex items-center gap-2">
-                <span>{activeTrip.origin}</span>
+                <span>{displayedActiveTrip.origin}</span>
                 <ArrowRight className="w-4 h-4 text-[#F97316]" />
-                <span>{activeTrip.destination}</span>
+                <span>{displayedActiveTrip.destination}</span>
               </h3>
               <p className="text-xs font-semibold text-slate-500">
-                Cargo: {activeTrip.cargo}
+                Cargo: {displayedActiveTrip.cargo}
               </p>
             </div>
 
@@ -173,10 +207,10 @@ export default function DriverOverview({
             <div className="flex items-center justify-between text-xs font-bold text-slate-600">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-[#F97316]" />
-                Next: {activeTrip.nextCheckpoint}
+                Next: {displayedActiveTrip.nextCheckpoint}
               </span>
               <span>
-                {activeTrip.completedKm} / {activeTrip.distanceKm} km ({progressPct}%)
+                {displayedActiveTrip.completedKm} / {displayedActiveTrip.distanceKm} km ({progressPct}%)
               </span>
             </div>
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -189,7 +223,11 @@ export default function DriverOverview({
 
           <p className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-slate-400" />
-            <span>Demo Preview Data • Checkpoint updates sync locally in this session.</span>
+            <span>
+              {kpiMetrics.hasRealData
+                ? 'Synced with active driver trip data.'
+                : 'Demo Preview Data • Checkpoint updates sync locally in this session.'}
+            </span>
           </p>
         </section>
       )}
