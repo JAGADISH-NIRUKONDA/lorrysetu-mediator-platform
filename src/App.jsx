@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Header from './components/Header';
 import AuthPage from './components/AuthPage';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -16,6 +16,7 @@ import ToastNotification from './components/ToastNotification';
 import ShipperLayout from './components/shipper/ShipperLayout';
 import ShipperDashboardView from './components/shipper/ShipperDashboardView';
 import ChangePasswordPage from './components/ChangePasswordPage';
+import LogoutConfirmationDialog from './components/LogoutConfirmationDialog';
 import { useAuth } from './context/AuthContext';
 import { getDashboardRole } from './utils/authValidation';
 import {
@@ -74,6 +75,9 @@ export default function App() {
     }
     return defaultTabForRole(currentUser?.role);
   });
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const logoutInFlightRef = useRef(false);
 
   const navigateTo = useCallback((nextPath, { replace = false, search = '' } = {}) => {
     const clean = normalizePathname(nextPath);
@@ -180,10 +184,29 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    setPendingRedirect(null);
-    logout();
-    navigateTo('/login', { replace: true });
+  const handleRequestLogout = () => {
+    if (logoutInFlightRef.current) return;
+    setLogoutConfirmOpen(true);
+  };
+
+  const handleCancelLogout = () => {
+    if (logoutInFlightRef.current) return;
+    setLogoutConfirmOpen(false);
+  };
+
+  const handleConfirmLogout = async () => {
+    if (logoutInFlightRef.current) return;
+    logoutInFlightRef.current = true;
+    setIsLoggingOut(true);
+    try {
+      await Promise.resolve(logout());
+      setPendingRedirect(null);
+      setLogoutConfirmOpen(false);
+      navigateTo('/login', { replace: true });
+    } finally {
+      logoutInFlightRef.current = false;
+      setIsLoggingOut(false);
+    }
   };
 
   const showToast = (msg) => {
@@ -489,7 +512,7 @@ export default function App() {
         activeNav={activeTab}
         onNavChange={handleTabChange}
         currentUser={currentUser}
-        onLogout={handleLogout}
+        onLogout={handleRequestLogout}
         lang={lang}
         onLangChange={setLang}
       >
@@ -512,7 +535,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#1E293B]">
       <Header
         currentUser={currentUser}
-        onLogout={handleLogout}
+        onLogout={handleRequestLogout}
         activeTab={activeTab}
         onTabChange={handleTabChange}
         lang={lang}
@@ -676,6 +699,14 @@ export default function App() {
       fallback={renderAuthPage()}
     >
       {protectedContent}
+      <LogoutConfirmationDialog
+        isOpen={logoutConfirmOpen}
+        lang={lang}
+        currentUser={currentUser}
+        isSubmitting={isLoggingOut}
+        onCancel={handleCancelLogout}
+        onConfirm={handleConfirmLogout}
+      />
     </ProtectedRoute>
   );
 }
