@@ -178,7 +178,10 @@ export function MediatorProvider({ children }) {
       }
 
       const hasActiveLorryBooking = current.bookings.some(
-        (b) => b.lorryId === lorry.id && b.status !== 'Delivered'
+        (b) =>
+          b.lorryId === lorry.id &&
+          b.status !== 'Delivered' &&
+          b.status !== 'Cancelled'
       );
       if (hasActiveLorryBooking) {
         return {
@@ -187,7 +190,9 @@ export function MediatorProvider({ children }) {
         };
       }
 
-      const hasLoadBooking = current.bookings.some((b) => b.loadId === load.id);
+      const hasLoadBooking = current.bookings.some(
+        (b) => b.loadId === load.id && b.status !== 'Cancelled'
+      );
       if (hasLoadBooking) {
         return {
           ok: false,
@@ -362,6 +367,79 @@ export function MediatorProvider({ children }) {
     return freshState;
   }, [showToast]);
 
+  /**
+   * Cancels a "Matched" booking and atomically rolls back both linked listings
+   * (lorry -> "Available", load -> "Requested"), while logging activity and toast.
+   */
+  const cancelBooking = useCallback(
+    (bookingRef, reason) => {
+      const current = stateRef.current;
+      const booking = current.bookings.find((b) => b.bookingRef === bookingRef);
+
+      if (!booking) {
+        return { ok: false, error: `Booking ${bookingRef} was not found.` };
+      }
+
+      if (booking.status !== 'Matched') {
+        return {
+          ok: false,
+          error: `Booking ${bookingRef} cannot be cancelled because its status is "${booking.status}". Only "Matched" bookings can be cancelled.`,
+        };
+      }
+
+      const normalizedReason =
+        (typeof reason === 'string' ? reason.trim() : reason) ||
+        'Cancelled by mediator';
+      const timestamp = new Date().toISOString();
+
+      const updatedBooking = {
+        ...booking,
+        status: 'Cancelled',
+        cancellationReason: normalizedReason,
+        statusLogs: [
+          ...(Array.isArray(booking.statusLogs) ? booking.statusLogs : []),
+          {
+            status: 'Cancelled',
+            reason: normalizedReason,
+            timestamp,
+          },
+        ],
+      };
+
+      const activityEntry = createActivityEntry(
+        'CANCELLATION',
+        `Cancelled booking ${bookingRef} (${booking.lorryId} → Available, ${booking.loadId} → Requested): ${normalizedReason}`,
+        timestamp
+      );
+
+      const nextState = {
+        lorries: current.lorries.map((item) =>
+          item.id === booking.lorryId ? { ...item, status: 'Available' } : item
+        ),
+        loads: current.loads.map((item) =>
+          item.id === booking.loadId ? { ...item, status: 'Requested' } : item
+        ),
+        bookings: current.bookings.map((item) =>
+          item.bookingRef === bookingRef ? updatedBooking : item
+        ),
+        activityLog: [activityEntry, ...(current.activityLog || [])].slice(
+          0,
+          MAX_ACTIVITY_LOG_ENTRIES
+        ),
+      };
+
+      stateRef.current = nextState;
+      setState(nextState);
+      showToast(
+        `Booking ${bookingRef} cancelled. ${booking.lorryId} is Available and ${booking.loadId} is Requested.`,
+        'info'
+      );
+
+      return { ok: true, booking: updatedBooking };
+    },
+    [showToast]
+  );
+
   return (
     <MediatorContext.Provider
       value={{
@@ -371,6 +449,7 @@ export function MediatorProvider({ children }) {
         activityLog: state.activityLog,
         toast,
         matchLorryToLoad,
+        cancelBooking,
         advanceTripStatus,
         resetDemoData,
         dismissToast,
