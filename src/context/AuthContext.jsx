@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   fetchCurrentUser,
   loginUser,
@@ -9,6 +9,7 @@ import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authValidation';
+import { getJwtExpirationMs, getRemainingSessionMs } from '../utils/jwtSession';
 
 export const CURRENT_USER_KEY = 'lorrysetu_current_user_v1';
 export const AUTH_TOKEN_KEY = 'lorrysetu_auth_token_v1';
@@ -115,6 +116,28 @@ export function AuthProvider({ children }) {
     }
   }, [authToken]);
 
+  const clearStoredAuthState = useCallback(() => {
+    try {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(CURRENT_USER_KEY);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
+  const expireSession = useCallback(
+    (notice = 'Your session has expired. Please sign in again.') => {
+      verifiedTokenRef.current = null;
+      clearStoredAuthState();
+      setSessionVerified(false);
+      setAuthChecking(false);
+      setAuthToken(null);
+      setCurrentUser(null);
+      setSessionNotice(notice);
+    },
+    [clearStoredAuthState]
+  );
+
   // Verify existing JWT session restored from storage against backend API
   useEffect(() => {
     if (!authToken) {
@@ -141,11 +164,9 @@ export function AuthProvider({ children }) {
       .then((res) => {
         if (!active) return;
         if (res.status === 401 || res.status === 403) {
-          verifiedTokenRef.current = null;
-          setSessionVerified(false);
-          setAuthToken(null);
-          setCurrentUser(null);
-          setSessionNotice('Your session has expired or is invalid. Please sign in again.');
+          expireSession(
+            'Your session has expired or is invalid. Please sign in again.'
+          );
           return;
         }
         if (res.ok && res.user) {
@@ -164,7 +185,7 @@ export function AuthProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [authToken]);
+  }, [authToken, expireSession]);
 
   const login = async ({ identifier, email, password }) => {
     const rawIdentifier = identifier ?? email ?? '';
@@ -293,8 +314,49 @@ export function AuthProvider({ children }) {
     };
   };
 
+  const reverifySession = useCallback(async () => {
+    if (!authToken) {
+      expireSession('Your session has expired. Please sign in again.');
+      return { ok: false, expired: true, reason: 'missing_token' };
+    }
+
+    const expMs = getJwtExpirationMs(authToken);
+    if (expMs !== null && Date.now() >= expMs) {
+      expireSession('Your session has expired. Please sign in again.');
+      return { ok: false, expired: true, reason: 'expired' };
+    }
+
+    const res = await fetchCurrentUser(authToken);
+    if (res.status === 401 || res.status === 403) {
+      const msg =
+        res.error || 'Your session has expired or is invalid. Please sign in again.';
+      expireSession(msg);
+      return { ok: false, expired: true, status: res.status, error: msg };
+    }
+
+    if (res.ok && res.user) {
+      verifiedTokenRef.current = authToken;
+      setSessionVerified(true);
+      setCurrentUser(sanitizeUserRecord(res.user));
+      return {
+        ok: true,
+        extended: false,
+        reason: 'no_refresh_token',
+        remainingMs: getRemainingSessionMs(authToken),
+      };
+    }
+
+    return {
+      ok: false,
+      expired: false,
+      status: res.status,
+      error: res.error || 'Unable to verify your active session right now.',
+    };
+  }, [authToken, expireSession]);
+
   const logout = () => {
     verifiedTokenRef.current = null;
+    clearStoredAuthState();
     setSessionVerified(false);
     setSessionNotice('');
     setAuthChecking(false);
@@ -317,6 +379,8 @@ export function AuthProvider({ children }) {
         authChecking,
         sessionNotice,
         clearSessionNotice,
+        expireSession,
+        reverifySession,
         demoUsers: DEMO_USERS,
         login,
         loginDemo,
