@@ -16,6 +16,7 @@ import { t } from '../i18n/translations';
 export default function ForgotPasswordPage({
   lang = 'en',
   onBackToLogin,
+  onSubmitResetRequest,
   embedded = false,
 }) {
   const [email, setEmail] = useState('');
@@ -52,15 +53,27 @@ export default function ForgotPasswordPage({
     setIsSubmitting(true);
 
     try {
+      if (typeof onSubmitResetRequest === 'function') {
+        const res = await onSubmitResetRequest(validation.normalized.email);
+        if (res && res.ok === false) {
+          setErrorMessage(res.error || t(lang, 'authForgotError'));
+        } else {
+          setSuccessMessage((res && res.message) || t(lang, 'authForgotSuccess'));
+        }
+        return;
+      }
+
       const res = await requestPasswordReset({ email: validation.normalized.email });
       if (!res.ok) {
         if (res.fieldErrors?.email) {
           setFieldError(res.fieldErrors.email);
         }
-        setErrorMessage(res.error || t(lang, 'authLoginEmailInvalid'));
+        setErrorMessage(res.error || t(lang, 'authForgotError'));
       } else {
         setSuccessMessage(t(lang, 'authForgotSuccess') || res.message);
       }
+    } catch (err) {
+      setErrorMessage((err && err.message) || t(lang, 'authForgotError'));
     } finally {
       submitLockRef.current = false;
       setIsSubmitting(false);
