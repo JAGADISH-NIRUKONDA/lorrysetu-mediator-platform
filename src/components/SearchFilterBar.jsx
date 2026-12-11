@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Search,
   MapPin,
@@ -8,14 +8,19 @@ import {
   RotateCcw,
   Package,
   Handshake,
+  ArrowUpDown,
 } from 'lucide-react';
 import { FREIGHT_TRUCK_TYPES } from '../utils/fareCalculator';
-import { formatINR } from '../utils/finance';
 import { useMediator } from '../context/MediatorContext';
 import { useListingFilter } from '../hooks/useListingFilter';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import FreightLorryCard from './FreightLorryCard';
 import LoadCard from './LoadCard';
 import MatchModal from './MatchModal';
+import ActivityFeedPanel from './ActivityFeedPanel';
+import BookingDetailDrawer from './BookingDetailDrawer';
+import MediatorStatsBar from './MediatorStatsBar';
+import TripStatusTracker from './TripStatusTracker';
 
 /**
  * Reusable empty-state UI shown whenever no listings match the active filters.
@@ -53,16 +58,40 @@ export default function SearchFilterBar({
   filters,
   onFilterChange,
   onResetFilters,
+  sortBy = 'default',
+  onSortChange,
   totalCount,
   filteredCount,
   itemLabel = 'listings',
 }) {
+  const sourceCityInputRef = useRef(null);
+
+  useKeyboardShortcuts({
+    onFocusSearch: () => {
+      sourceCityInputRef.current?.focus();
+    },
+    onResetFilters: () => {
+      if (onResetFilters) {
+        onResetFilters();
+      }
+    },
+  });
+
+  const safeFilters = {
+    routeFrom: filters?.routeFrom ?? '',
+    routeTo: filters?.routeTo ?? '',
+    truckType: filters?.truckType ?? 'All',
+    minTonnage: filters?.minTonnage ?? '',
+    availableDate: filters?.availableDate ?? '',
+  };
+
   const hasActiveFilters =
-    filters.routeFrom.trim() !== '' ||
-    filters.routeTo.trim() !== '' ||
-    filters.truckType !== 'All' ||
-    String(filters.minTonnage).trim() !== '' ||
-    filters.availableDate !== '';
+    String(safeFilters.routeFrom).trim() !== '' ||
+    String(safeFilters.routeTo).trim() !== '' ||
+    safeFilters.truckType !== 'All' ||
+    String(safeFilters.minTonnage).trim() !== '' ||
+    String(safeFilters.availableDate).trim() !== '' ||
+    sortBy !== 'default';
 
   return (
     <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
@@ -78,9 +107,10 @@ export default function SearchFilterBar({
           <div className="relative">
             <MapPin className="w-4 h-4 text-[#F97316] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={sourceCityInputRef}
               id="filter-route-from"
               type="text"
-              value={filters.routeFrom}
+              value={safeFilters.routeFrom}
               onChange={(e) => onFilterChange('routeFrom', e.target.value)}
               placeholder="e.g. Vijayawada"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
@@ -101,7 +131,7 @@ export default function SearchFilterBar({
             <input
               id="filter-route-to"
               type="text"
-              value={filters.routeTo}
+              value={safeFilters.routeTo}
               onChange={(e) => onFilterChange('routeTo', e.target.value)}
               placeholder="e.g. Hyderabad"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
@@ -121,7 +151,7 @@ export default function SearchFilterBar({
             <Truck className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
               id="filter-truck-type"
-              value={filters.truckType}
+              value={safeFilters.truckType}
               onChange={(e) => onFilterChange('truckType', e.target.value)}
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-bold text-[#1E293B] bg-white cursor-pointer"
             >
@@ -150,12 +180,18 @@ export default function SearchFilterBar({
               type="number"
               min="0"
               step="1"
-              value={filters.minTonnage}
+              value={safeFilters.minTonnage}
               onChange={(e) => onFilterChange('minTonnage', e.target.value)}
               placeholder="e.g. 18"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
             />
           </div>
+          {String(safeFilters.minTonnage).trim() !== '' &&
+            Number(safeFilters.minTonnage) < 0 && (
+              <p className="mt-1 text-[11px] font-bold text-red-600">
+                Enter 0 or higher
+              </p>
+            )}
         </div>
 
         {/* Availability Date */}
@@ -171,7 +207,7 @@ export default function SearchFilterBar({
             <input
               id="filter-available-date"
               type="date"
-              value={filters.availableDate}
+              value={safeFilters.availableDate}
               onChange={(e) => onFilterChange('availableDate', e.target.value)}
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-sm font-semibold text-[#1E293B] bg-[#F8FAFC]"
             />
@@ -179,27 +215,55 @@ export default function SearchFilterBar({
         </div>
       </div>
 
-      {/* Results Count + Reset Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+      {/* Results Count + Sort By + Reset Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
         <p className="text-sm font-bold text-slate-600">
           Showing <span className="text-[#1E293B] font-extrabold">{filteredCount}</span>
           {typeof totalCount === 'number' ? ` of ${totalCount}` : ''} {itemLabel}
         </p>
 
-        <button
-          type="button"
-          onClick={onResetFilters}
-          disabled={!hasActiveFilters}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-            hasActiveFilters
-              ? 'text-[#F97316] bg-orange-50 hover:bg-orange-100 border-orange-200 cursor-pointer'
-              : 'text-slate-400 bg-slate-50 border-slate-200 cursor-not-allowed'
-          }`}
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Filters</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="filter-sort-by"
+              className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-500"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+              <span>Sort By</span>
+            </label>
+            <select
+              id="filter-sort-by"
+              value={sortBy}
+              onChange={(e) => onSortChange?.(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border-2 border-slate-200 focus:border-[#1E293B] focus:outline-none text-xs font-bold text-[#1E293B] bg-white cursor-pointer"
+            >
+              <option value="default">Default</option>
+              <option value="fare-asc">Lowest Fare</option>
+              <option value="capacity-desc">Highest Tonnage</option>
+              <option value="date-asc">Earliest Date</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={onResetFilters}
+            disabled={!hasActiveFilters}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+              hasActiveFilters
+                ? 'text-[#F97316] bg-orange-50 hover:bg-orange-100 border-orange-200 cursor-pointer'
+                : 'text-slate-400 bg-slate-50 border-slate-200 cursor-not-allowed'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Filters</span>
+          </button>
+        </div>
       </div>
+
+      {/* Keyboard Shortcuts Hint */}
+      <p className="text-[11px] font-medium text-slate-400">
+        Shortcuts: / Search · Alt+R Reset · Esc Close
+      </p>
     </section>
   );
 }
@@ -212,9 +276,20 @@ export function SearchFilterPreview() {
   const { lorries, loads, bookings } = useMediator();
   const [datasetMode, setDatasetMode] = useState('loads');
   const [matchingLoad, setMatchingLoad] = useState(null);
+  const [selectedBookingRef, setSelectedBookingRef] = useState(null);
+
+  const selectedBooking = selectedBookingRef
+    ? bookings.find((b) => b.bookingRef === selectedBookingRef) || null
+    : null;
+  const selectedBookingLorry = selectedBooking
+    ? lorries.find((l) => l.id === selectedBooking.lorryId) || null
+    : null;
+  const selectedBookingLoad = selectedBooking
+    ? loads.find((l) => l.id === selectedBooking.loadId) || null
+    : null;
 
   const activeDataset = datasetMode === 'lorries' ? lorries : loads;
-  const { filters, setFilter, resetFilters, filteredListings } =
+  const { filters, setFilter, resetFilters, sortBy, setSortBy, filteredListings } =
     useListingFilter(activeDataset);
 
   return (
@@ -257,10 +332,14 @@ export function SearchFilterPreview() {
         </div>
       </section>
 
+      <MediatorStatsBar />
+
       <SearchFilterBar
         filters={filters}
         onFilterChange={setFilter}
         onResetFilters={resetFilters}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
         totalCount={activeDataset.length}
         filteredCount={filteredListings.length}
         itemLabel={datasetMode}
@@ -305,47 +384,42 @@ export function SearchFilterPreview() {
         </section>
       )}
 
-      {/* Active Matched Bookings Snapshot */}
+      {/* Active Trip Bookings & Status Lifecycle */}
       {bookings.length > 0 && (
-        <section className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 bg-[#F8FAFC] flex items-center justify-between">
-            <h2 className="text-sm sm:text-base font-extrabold text-[#1E293B] flex items-center gap-2">
-              <Handshake className="w-4 h-4 text-[#16A34A]" />
-              <span>Matched Bookings ({bookings.length})</span>
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base sm:text-lg font-extrabold text-[#1E293B] flex items-center gap-2">
+              <Handshake className="w-5 h-5 text-[#16A34A]" />
+              <span>Active Trip Bookings ({bookings.length})</span>
             </h2>
           </div>
-          <div className="divide-y divide-slate-200">
+          <div className="space-y-4">
             {bookings.map((b) => (
-              <div
+              <TripStatusTracker
                 key={b.bookingRef}
-                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm"
-              >
-                <div>
-                  <span className="font-extrabold text-[#1E293B] mr-2">
-                    {b.bookingRef}
-                  </span>
-                  <span className="font-semibold text-slate-600">
-                    Load {b.loadId} ↔ Lorry {b.lorryId} ({b.routeFrom} → {b.routeTo})
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-extrabold text-[#1E293B]">
-                    {formatINR(b.fareEstimate.netPayable)}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800">
-                    {b.status}
-                  </span>
-                </div>
-              </div>
+                booking={b}
+                onViewDetails={() => setSelectedBookingRef(b.bookingRef)}
+              />
             ))}
           </div>
         </section>
       )}
 
+      <ActivityFeedPanel defaultOpen={false} />
+
       {matchingLoad && (
         <MatchModal
           load={matchingLoad}
           onClose={() => setMatchingLoad(null)}
+        />
+      )}
+
+      {selectedBooking && (
+        <BookingDetailDrawer
+          booking={selectedBooking}
+          lorry={selectedBookingLorry}
+          load={selectedBookingLoad}
+          onClose={() => setSelectedBookingRef(null)}
         />
       )}
     </div>
