@@ -11,12 +11,14 @@ import {
   Check,
   Truck,
   Package,
+  MessageCircle,
 } from 'lucide-react';
 import { useMediator } from '../context/MediatorContext';
 import {
   buildDispatchSummary,
   formatBookingDuration,
 } from '../utils/bookingTimeline';
+import { buildWhatsAppLink, maskPhoneNumber } from '../utils/dispatchLinks';
 import { formatINR } from '../utils/finance';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import BackhaulSuggestions from './BackhaulSuggestions';
@@ -91,14 +93,25 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
     ? Number(fareObj.netPayable || 0)
     : Number(booking.fareEstimate || 0);
 
+  const contactPhone =
+    lorry?.driverPhone ||
+    lorry?.phone ||
+    booking.driverPhone ||
+    booking.phone ||
+    load?.shipperPhone ||
+    load?.phone ||
+    '';
+  const maskedPhone = contactPhone ? maskPhoneNumber(contactPhone) : '';
+  const dispatchSummary = buildDispatchSummary(booking, lorry, load);
+  const whatsappUrl = buildWhatsAppLink(contactPhone, dispatchSummary);
+
   const handleCopySummary = async () => {
-    const summaryText = buildDispatchSummary(booking, lorry, load);
     try {
       if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(summaryText);
+        await navigator.clipboard.writeText(dispatchSummary);
       } else {
         const textarea = document.createElement('textarea');
-        textarea.value = summaryText;
+        textarea.value = dispatchSummary;
         textarea.style.position = 'fixed';
         textarea.style.opacity = '0';
         document.body.appendChild(textarea);
@@ -212,6 +225,7 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
               </p>
               <p className="text-xs font-semibold text-slate-600">
                 {lorry?.verified ? 'Verified Partner' : 'Partner Fleet'}
+                {maskedPhone ? ` • ${maskedPhone}` : ''}
               </p>
             </div>
           </section>
@@ -371,7 +385,7 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
         </div>
 
         {/* Drawer Footer */}
-        <div className="p-4 sm:p-5 border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+        <div className="p-4 sm:p-5 border-t border-slate-200 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleCopySummary}
@@ -393,6 +407,16 @@ export default function BookingDetailDrawer({ booking, lorry, load, onClose }) {
               </>
             )}
           </button>
+
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-extrabold text-sm shadow-xs transition-colors"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>Send via WhatsApp</span>
+          </a>
 
           {canCancel && !isCancelling && (
             <button
